@@ -9,6 +9,7 @@ clk-smd-rpm
 qcom_smd-regulator
 gcc-msm8998
 pinctrl-msm8998
+mmcc-msm8998
 spmi-pmic-arb
 qcom-spmi-pmic
 pinctrl-spmi-gpio

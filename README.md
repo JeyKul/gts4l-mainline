@@ -16,7 +16,7 @@ Mainline Linux (v7.4-rc7) with Arch Linux ARM on the Samsung Galaxy Tab S4 LTE
 | Touchscreen | STM FTS1BA90A |
 | S Pen | Wacom W9019 |
 | Battery | S2MU004 fuel gauge |
-| Not yet | MMSS clocks (kill the display), power domains, GPU, Wi-Fi, audio, cameras, sensors |
+| Not yet | RPM power domains (rpmpd), GPU, Wi-Fi, audio, cameras, sensors |
 
 ## Layout
 
@@ -38,6 +38,8 @@ page size 4096. After flashing `boot` from TWRP, clear byte 0 of `param`
 
 - S-Boot loads the kernel at a non-2 MB-aligned address: the first IRQ then
   reports a kernel stack overflow. uniLoader copies it to an aligned address.
+- Loading mmcc collapses the MDSS GDSC (power domain sync_state, no consumer): the
+  framebuffer node now holds the MDSS/SMMU GDSCs and bus clocks.
 - RAM is wiped by S-Boot, so pstore does not survive. Stage 1 can log raw to userdata.
 - No PMI8998 on this board; BOB is still an RPM resource.
 - TLMM GPIOs 10, 11, 41, 42 and 81-84 are TrustZone-locked; touching them hangs.
