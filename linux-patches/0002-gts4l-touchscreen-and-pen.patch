@@ -1,0 +1,1030 @@
+From 09408d5a62e831ca90b81ec2f932c35c57ef13c0 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:23:54 +0100
+Subject: [PATCH 2/3] gts4l: touchscreen and pen
+
+FTS1BA90A touch and W9019 pen, drivers from the Tab S7+ port; the pen
+driver takes its range and panel size from the device tree. USB MUIC
+and redriver I2C buses, USB3 PHY.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfkZ8fmEWLXsj3ygNNV
+---
+ .../dts/qcom/msm8998-samsung-gts4llte.dts     |  61 +++
+ drivers/input/touchscreen/Kconfig             |  13 +
+ drivers/input/touchscreen/Makefile            |   2 +
+ drivers/input/touchscreen/fts5cu56a.c         | 435 ++++++++++++++++++
+ drivers/input/touchscreen/samsung-w90xx.c     | 432 +++++++++++++++++
+ 5 files changed, 943 insertions(+)
+ create mode 100644 drivers/input/touchscreen/fts5cu56a.c
+ create mode 100644 drivers/input/touchscreen/samsung-w90xx.c
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index 0ede23b3778b..15eff5172bde 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -143,6 +143,17 @@ i2c-muic {
+ 		#size-cells = <0>;
+ 	};
+ 
++	/* Stock wacom_ldo_en */
++	vdd_pen: pen-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "wacom_3.3v";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&tlmm 124 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++		regulator-boot-on;
++	};
++
+ 	vph_pwr: vph-pwr-regulator {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vph_pwr";
+@@ -262,6 +273,12 @@ vreg_l2a_1p2: l2 {
+ 			regulator-allow-set-load;
+ 		};
+ 
++		/* tsp_io */
++		vreg_l6a_1p8: l6 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++		};
++
+ 		vreg_l12a_1p8: l12 {
+ 			regulator-min-microvolt = <1800000>;
+ 			regulator-max-microvolt = <1800000>;
+@@ -284,6 +301,12 @@ vreg_l26a_1p2: l26 {
+ 			regulator-allow-set-load;
+ 		};
+ 
++		/* tsp_avdd: stock asks 3.3 V, the nearest 8 mV step below it */
++		vreg_l28a_3p3: l28 {
++			regulator-min-microvolt = <3296000>;
++			regulator-max-microvolt = <3296000>;
++		};
++
+ 		vreg_lvs2a_1p8: lvs2 {
+ 		};
+ 	};
+@@ -330,6 +353,44 @@ con-sel-pins {
+ 
+ };
+ 
++&blsp2_i2c2 {
++	clock-frequency = <400000>;
++	status = "okay";
++
++	touchscreen@49 {
++		compatible = "samsung,fts1ba90a";
++		reg = <0x49>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <121 IRQ_TYPE_LEVEL_LOW>;
++		avdd-supply = <&vreg_l28a_3p3>;
++		vdd-supply = <&vreg_l6a_1p8>;
++		/* Portrait panel coordinates, landscape framebuffer */
++		touchscreen-size-x = <1600>;
++		touchscreen-size-y = <2560>;
++		touchscreen-inverted-x;
++		touchscreen-swapped-x-y;
++	};
++};
++
++&blsp2_i2c3 {
++	clock-frequency = <400000>;
++	status = "okay";
++
++	pen@56 {
++		compatible = "samsung,wacom-w90xx";
++		reg = <0x56>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <125 IRQ_TYPE_LEVEL_LOW>;
++		vdd-supply = <&vdd_pen>;
++		fwe-gpios = <&tlmm 126 GPIO_ACTIVE_HIGH>;
++		/* stock wacom,max_coords; panel 226x141mm */
++		touchscreen-size-x = <22656>;
++		touchscreen-size-y = <14160>;
++		touchscreen-x-mm = <226>;
++		touchscreen-y-mm = <141>;
++	};
++};
++
+ &ufshc {
+ 	vcc-supply = <&vreg_l20a_2p952>;
+ 	vccq-supply = <&vreg_l26a_1p2>;
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 9b9ae8ac3f7f..2581248916b6 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -1240,6 +1240,19 @@ config TOUCHSCREEN_ST1232
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called st1232_ts.
+ 
++config TOUCHSCREEN_FTS5CU56A
++	tristate "STM FTS touchscreen with Samsung TSP firmware"
++	depends on I2C
++	help
++	  Minimal driver for STM FTS5CU56A and FTS1BA90A touch controllers
++	  with Samsung TSP firmware.
++
++config TOUCHSCREEN_SAMSUNG_W90XX
++	tristate "Wacom W90xx pen with Samsung firmware"
++	depends on I2C
++	help
++	  Pen digitizer in the Galaxy Tab S7+.
++
+ config TOUCHSCREEN_STMFTS
+ 	tristate "STMicroelectronics STMFTS touchscreen"
+ 	depends on I2C
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index bfd9de83389d..4353be75b988 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -119,3 +119,5 @@ obj-$(CONFIG_TOUCHSCREEN_IQS5XX)	+= iqs5xx.o
+ obj-$(CONFIG_TOUCHSCREEN_IQS7211)	+= iqs7211.o
+ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
+ obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
++obj-$(CONFIG_TOUCHSCREEN_FTS5CU56A)	+= fts5cu56a.o
++obj-$(CONFIG_TOUCHSCREEN_SAMSUNG_W90XX)	+= samsung-w90xx.o
+diff --git a/drivers/input/touchscreen/fts5cu56a.c b/drivers/input/touchscreen/fts5cu56a.c
+new file mode 100644
+index 000000000000..0a229500d508
+--- /dev/null
++++ b/drivers/input/touchscreen/fts5cu56a.c
+@@ -0,0 +1,435 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * Minimal driver for the STMicroelectronics FTS5CU56A touchscreen
++ * (Samsung TSP firmware, "stm,fts_touch" protocol generation) as found
++ * in the Samsung Galaxy S20 FE (r8q).
++ *
++ * Protocol distilled from Samsung's downstream fts5cu56a driver
++ * (drivers/input/touchscreen/stm/fts5cu56a). Raw-byte writes; reads are
++ * a one-byte register write followed by a read. Events are 16-byte
++ * records drained from a FIFO at reg 0x60/0x61.
++ */
++
++#include <linux/delay.h>
++#include <linux/i2c.h>
++#include <linux/input.h>
++#include <linux/input/mt.h>
++#include <linux/input/touchscreen.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/regulator/consumer.h>
++#include <linux/workqueue.h>
++
++#define FTS_READ_DEVICE_ID	0x22
++#define FTS_ID0			0x48
++#define FTS_ID0_1BA90A		0x39
++#define FTS_ID1			0x36
++
++#define FTS_READ_ONE_EVENT	0x60
++#define FTS_READ_ALL_EVENT	0x61
++#define FTS_CMD_CLEAR_ALL_EVENT	0x62
++#define FTS_CMD_SET_TOUCHTYPE	0x30
++#define FTS_TOUCHTYPE_DEFAULT	0x0061	/* TOUCH | PALM | WET */
++
++#define FTS_EVENT_SIZE		16
++#define FTS_FIFO_MAX		31
++#define FTS_FINGER_MAX		10
++
++#define FTS_EV_COORDINATE	0
++#define FTS_EV_STATUS		1
++
++#define FTS_ACT_PRESS		1
++#define FTS_ACT_MOVE		2
++#define FTS_ACT_RELEASE		3
++
++#define FTS_STYPE_INFO		2
++#define FTS_INFO_READY		0x00
++
++#define FTS_MAX_COORD		4095	/* downstream stm,max_coords */
++
++struct fts5_data {
++	struct i2c_client *client;
++	struct input_dev *input;
++	struct regulator_bulk_data supplies[2];
++	struct touchscreen_properties prop;
++	bool powered;
++	struct work_struct resume_work;
++};
++
++static int fts5_write(struct fts5_data *ts, const u8 *buf, int len)
++{
++	int ret = i2c_master_send(ts->client, buf, len);
++
++	if (ret < 0)
++		return ret;
++	return ret != len ? -EIO : 0;
++}
++
++static int fts5_read(struct fts5_data *ts, u8 reg, u8 *buf, int len)
++{
++	struct i2c_msg msgs[2] = {
++		{ .addr = ts->client->addr, .len = 1, .buf = &reg },
++		{ .addr = ts->client->addr, .flags = I2C_M_RD,
++		  .len = len, .buf = buf },
++	};
++	int ret = i2c_transfer(ts->client->adapter, msgs, 2);
++
++	if (ret < 0)
++		return ret;
++	return ret != 2 ? -EIO : 0;
++}
++
++static int fts5_wait_for_ready(struct fts5_data *ts)
++{
++	u8 ev[FTS_EVENT_SIZE];
++	int retry;
++
++	for (retry = 0; retry < 50; retry++) {
++		if (fts5_read(ts, FTS_READ_ONE_EVENT, ev, sizeof(ev)))
++			return -EIO;
++
++		if ((ev[0] & 0x3) == FTS_EV_STATUS &&
++		    ((ev[0] >> 2) & 0xf) == FTS_STYPE_INFO &&
++		    ev[1] == FTS_INFO_READY)
++			return 0;
++
++		if (ev[0] == 0xf3)	/* error report */
++			dev_warn(&ts->client->dev,
++				 "boot error event: %*ph\n", 8, ev);
++
++		msleep(20);
++	}
++	return -ETIMEDOUT;
++}
++
++static int fts5_system_reset(struct fts5_data *ts)
++{
++	static const u8 cmd[] = { 0xfa, 0x20, 0x00, 0x00, 0x24, 0x81 };
++	int ret;
++
++	ret = fts5_write(ts, cmd, sizeof(cmd));
++	if (ret)
++		return ret;
++	msleep(10);
++	return fts5_wait_for_ready(ts);
++}
++
++static void fts5_report_event(struct fts5_data *ts, const u8 *ev)
++{
++	u8 id = ev[0] & 0x3;
++	u8 tid, action;
++	unsigned int x, y;
++	u8 z, major, minor;
++
++	if (id != FTS_EV_COORDINATE)
++		return;
++
++	tid = (ev[0] >> 2) & 0xf;
++	action = ev[0] >> 6;
++	if (tid >= FTS_FINGER_MAX)
++		return;
++
++	x = (ev[1] << 4) | (ev[3] >> 4);
++	y = (ev[2] << 4) | (ev[3] & 0xf);
++	major = ev[4];
++	minor = ev[5];
++	z = ev[6] & 0x3f;
++
++	input_mt_slot(ts->input, tid);
++
++	switch (action) {
++	case FTS_ACT_PRESS:
++	case FTS_ACT_MOVE:
++		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, true);
++		touchscreen_report_pos(ts->input, &ts->prop, x, y, true);
++		input_report_abs(ts->input, ABS_MT_TOUCH_MAJOR, major);
++		input_report_abs(ts->input, ABS_MT_TOUCH_MINOR, minor);
++		input_report_abs(ts->input, ABS_MT_PRESSURE, z ? z : 1);
++		break;
++	case FTS_ACT_RELEASE:
++		input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, false);
++		break;
++	}
++}
++
++static irqreturn_t fts5_irq_handler(int irq, void *dev_id)
++{
++	struct fts5_data *ts = dev_id;
++	u8 data[FTS_FIFO_MAX * FTS_EVENT_SIZE];
++	int left, i;
++
++	if (fts5_read(ts, FTS_READ_ONE_EVENT, data, FTS_EVENT_SIZE))
++		return IRQ_HANDLED;
++
++	left = data[7] & 0x1f;
++	if (left >= FTS_FIFO_MAX)
++		left = FTS_FIFO_MAX - 1;
++	if (left > 0 &&
++	    fts5_read(ts, FTS_READ_ALL_EVENT, data + FTS_EVENT_SIZE,
++		      left * FTS_EVENT_SIZE))
++		left = 0;
++
++	for (i = 0; i <= left; i++)
++		fts5_report_event(ts, data + i * FTS_EVENT_SIZE);
++
++	input_mt_sync_frame(ts->input);
++	input_sync(ts->input);
++
++	return IRQ_HANDLED;
++}
++
++static int fts5_hw_init(struct fts5_data *ts)
++{
++	static const u8 clear_events = FTS_CMD_CLEAR_ALL_EVENT;
++	static const u8 touchtype[] = { FTS_CMD_SET_TOUCHTYPE,
++		FTS_TOUCHTYPE_DEFAULT & 0xff, FTS_TOUCHTYPE_DEFAULT >> 8 };
++	static const u8 int_on[] = { 0xa4, 0x01, 0x01 };
++	static const u8 scan_on[] = { 0xa0, 0x00, 0x01 };
++	u8 id[5];
++	int ret;
++
++	ret = fts5_read(ts, FTS_READ_DEVICE_ID, id, sizeof(id));
++	if (ret)
++		return dev_err_probe(&ts->client->dev, ret, "no response\n");
++
++	if ((id[2] != FTS_ID0 && id[2] != FTS_ID0_1BA90A) || id[3] != FTS_ID1)
++		return dev_err_probe(&ts->client->dev, -ENODEV,
++				     "unexpected chip id %*ph\n", 5, id);
++
++	dev_info(&ts->client->dev, "found %c%c %02x %02x rev %02x\n",
++		 id[0], id[1], id[2], id[3], id[4]);
++
++	ret = fts5_system_reset(ts);
++	if (ret)
++		dev_warn(&ts->client->dev,
++			 "system reset not confirmed (%d), continuing\n", ret);
++
++	fts5_write(ts, &clear_events, 1);
++	fts5_write(ts, touchtype, sizeof(touchtype));
++	fts5_write(ts, int_on, sizeof(int_on));
++	msleep(10);
++	fts5_write(ts, scan_on, sizeof(scan_on));
++	msleep(50);
++
++	return 0;
++}
++
++/*
++ * Off while nobody listens (input closed or inhibited, e.g. by a closed book
++ * cover, whose keys otherwise register as touches) and during system sleep,
++ * where its interrupts kept waking the SoC.
++ */
++static int fts5_power_on(struct fts5_data *ts)
++{
++	int ret;
++
++	if (ts->powered)
++		return 0;
++	ret = regulator_bulk_enable(ARRAY_SIZE(ts->supplies), ts->supplies);
++	if (ret)
++		return ret;
++	/* power-on to firmware-ready is a few hundred ms */
++	msleep(300);
++	ret = fts5_hw_init(ts);
++	if (ret) {
++		regulator_bulk_disable(ARRAY_SIZE(ts->supplies), ts->supplies);
++		return ret;
++	}
++	ts->powered = true;
++	return 0;
++}
++
++static void fts5_power_off(struct fts5_data *ts)
++{
++	int i;
++
++	if (!ts->powered)
++		return;
++	regulator_bulk_disable(ARRAY_SIZE(ts->supplies), ts->supplies);
++	ts->powered = false;
++	/* Lift any finger still down, or it stays pressed until the next touch */
++	for (i = 0; i < FTS_FINGER_MAX; i++) {
++		input_mt_slot(ts->input, i);
++		input_mt_report_slot_inactive(ts->input);
++	}
++	input_mt_sync_frame(ts->input);
++	input_sync(ts->input);
++}
++
++static int fts5_start(struct fts5_data *ts)
++{
++	int ret = fts5_power_on(ts);
++
++	if (ret)
++		return ret;
++	enable_irq(ts->client->irq);
++	return 0;
++}
++
++static void fts5_stop(struct fts5_data *ts)
++{
++	disable_irq(ts->client->irq);
++	fts5_power_off(ts);
++}
++
++static int fts5_open(struct input_dev *input)
++{
++	return fts5_start(input_get_drvdata(input));
++}
++
++static void fts5_close(struct input_dev *input)
++{
++	fts5_stop(input_get_drvdata(input));
++}
++
++static int fts5_suspend(struct device *dev)
++{
++	struct fts5_data *ts = i2c_get_clientdata(to_i2c_client(dev));
++
++	/* a resume still powering up finishes first */
++	flush_work(&ts->resume_work);
++	guard(mutex)(&ts->input->mutex);
++	if (input_device_enabled(ts->input))
++		fts5_stop(ts);
++	return 0;
++}
++
++/*
++ * Powering the controller up waits about 300 ms for its firmware: do it
++ * after resume instead of holding up every other device's resume.
++ */
++static void fts5_resume_work(struct work_struct *work)
++{
++	struct fts5_data *ts = container_of(work, struct fts5_data, resume_work);
++
++	guard(mutex)(&ts->input->mutex);
++	if (input_device_enabled(ts->input) && fts5_start(ts))
++		dev_err(&ts->client->dev, "resume failed\n");
++}
++
++static int fts5_resume(struct device *dev)
++{
++	struct fts5_data *ts = i2c_get_clientdata(to_i2c_client(dev));
++
++	queue_work(system_unbound_wq, &ts->resume_work);
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(fts5_pm_ops, fts5_suspend, fts5_resume);
++
++static int fts5_probe(struct i2c_client *client)
++{
++	struct fts5_data *ts;
++	int ret;
++
++	ts = devm_kzalloc(&client->dev, sizeof(*ts), GFP_KERNEL);
++	if (!ts)
++		return -ENOMEM;
++
++	ts->client = client;
++	INIT_WORK(&ts->resume_work, fts5_resume_work);
++
++	ts->supplies[0].supply = "avdd";
++	ts->supplies[1].supply = "vdd";
++	ret = devm_regulator_bulk_get(&client->dev, ARRAY_SIZE(ts->supplies),
++				      ts->supplies);
++	if (ret)
++		return ret;
++
++	ret = regulator_bulk_enable(ARRAY_SIZE(ts->supplies), ts->supplies);
++	if (ret)
++		return ret;
++
++	/* power-on to firmware-ready is a few hundred ms */
++	msleep(300);
++
++	ret = fts5_hw_init(ts);
++	if (ret)
++		goto err_disable;
++	ts->powered = true;
++
++	ts->input = devm_input_allocate_device(&client->dev);
++	if (!ts->input) {
++		ret = -ENOMEM;
++		goto err_disable;
++	}
++
++	ts->input->name = "STM FTS Touchscreen";
++	ts->input->id.bustype = BUS_I2C;
++	ts->input->open = fts5_open;
++	ts->input->close = fts5_close;
++	input_set_drvdata(ts->input, ts);
++	i2c_set_clientdata(client, ts);
++
++	input_set_abs_params(ts->input, ABS_MT_POSITION_X, 0,
++			     FTS_MAX_COORD, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_POSITION_Y, 0,
++			     FTS_MAX_COORD, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_TOUCH_MAJOR, 0, 255, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_TOUCH_MINOR, 0, 255, 0, 0);
++	input_set_abs_params(ts->input, ABS_MT_PRESSURE, 0, 63, 0, 0);
++
++	touchscreen_parse_properties(ts->input, true, &ts->prop);
++
++	ret = input_mt_init_slots(ts->input, FTS_FINGER_MAX,
++				  INPUT_MT_DIRECT | INPUT_MT_DROP_UNUSED);
++	if (ret)
++		goto err_disable;
++
++	/* Enabled by open, which can come as soon as the device is registered */
++	ret = devm_request_threaded_irq(&client->dev, client->irq, NULL,
++					fts5_irq_handler,
++					IRQF_ONESHOT | IRQF_NO_AUTOEN, "fts5cu56a", ts);
++	if (ret)
++		goto err_disable;
++
++	ret = input_register_device(ts->input);
++	if (ret)
++		goto err_disable;
++
++	return 0;
++
++err_disable:
++	regulator_bulk_disable(ARRAY_SIZE(ts->supplies), ts->supplies);
++	return ret;
++}
++
++static void fts5_remove(struct i2c_client *client)
++{
++	struct fts5_data *ts = i2c_get_clientdata(client);
++
++	cancel_work_sync(&ts->resume_work);
++	/* The input device goes after this; its close then finds the power off */
++	if (ts->powered) {
++		regulator_bulk_disable(ARRAY_SIZE(ts->supplies), ts->supplies);
++		ts->powered = false;
++	}
++}
++
++static const struct of_device_id fts5_of_match[] = {
++	{ .compatible = "samsung,fts5cu56a" },
++	{ .compatible = "samsung,fts1ba90a" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, fts5_of_match);
++
++static const struct i2c_device_id fts5_id[] = {
++	{ "fts5cu56a" },
++	{ }
++};
++MODULE_DEVICE_TABLE(i2c, fts5_id);
++
++static struct i2c_driver fts5_driver = {
++	.driver = {
++		.name = "fts5cu56a",
++		.of_match_table = fts5_of_match,
++		.pm = pm_sleep_ptr(&fts5_pm_ops),
++	},
++	.probe = fts5_probe,
++	.remove = fts5_remove,
++	.id_table = fts5_id,
++};
++module_i2c_driver(fts5_driver);
++
++MODULE_DESCRIPTION("STM FTS5CU56A (Samsung TSP) touchscreen driver");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/input/touchscreen/samsung-w90xx.c b/drivers/input/touchscreen/samsung-w90xx.c
+new file mode 100644
+index 000000000000..97ef4bf7f799
+--- /dev/null
++++ b/drivers/input/touchscreen/samsung-w90xx.c
+@@ -0,0 +1,432 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Wacom W90xx pen digitizer with Samsung firmware, Galaxy Tab S7+.
++ * Protocol taken from Samsung's downstream wacom_i2c driver.
++ */
++
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/input.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/regulator/consumer.h>
++#include <linux/workqueue.h>
++
++#define W90XX_COORD_LEN		(16 + 1)
++#define W90XX_COORD_PACKET	1
++#define W90XX_REPLY_PACKET	0x0e
++#define W90XX_REPLY_GARAGE	0x06	/* answer to GARAGE_STATUS */
++#define W90XX_CMD_START		0x31
++#define W90XX_MAX_X		26750
++#define W90XX_MAX_Y		16700
++#define W90XX_MAX_PRESSURE	4095
++#define W90XX_MAX_TILT		63
++
++/*
++ * Pen charging on the rear garage (Samsung's COM_BLE_C_* commands). The
++ * sequence follows the Tab S9 Ultra mainline driver: ENABLE then START when
++ * docked, KEEP_ON within the minute START charges for, KEEP_OFF when the pen
++ * leaves. RESET also clears the pen's BLE bond and makes it advertise.
++ */
++#define W90XX_BLE_CHARGE_BASE	0xe8
++#define W90XX_BLE_CHARGE_MAX	5
++#define W90XX_BLE_ENABLE	0xe9
++#define W90XX_BLE_RESET		0xea
++#define W90XX_BLE_START		0xeb
++#define W90XX_BLE_KEEP_ON	0xec
++#define W90XX_BLE_KEEP_OFF	0xed
++#define W90XX_GARAGE_STATUS	0xee
++#define W90XX_CHARGE_DELAY_MS	1000
++#define W90XX_STATUS_PERIOD_MS	30000
++
++/* Charge states in the garage reply; 10 is full */
++#define W90XX_CHG_OFF		0
++#define W90XX_CHG_FULL		10
++#define W90XX_CHG_OFF_KEEP_1	7
++#define W90XX_CHG_OFF_KEEP_2	9
++
++enum w90xx_pen_charge { PEN_CHARGE_UNKNOWN, PEN_CHARGING, PEN_CHARGE_FULL, PEN_NOT_CHARGING };
++
++struct w90xx {
++	struct i2c_client *client;
++	struct input_dev *input;
++	unsigned int tool;
++	u8 last_hdr;
++
++	struct gpio_desc *pdct;		/* high while the pen is on the garage */
++	struct delayed_work charge_work;
++	struct mutex cmd_lock;
++	bool docked;
++	u8 charge_stage;
++	u8 garage_direction;		/* 1 tip up, 2 tip down, 0 unknown */
++	enum w90xx_pen_charge charge;
++};
++
++static int w90xx_send(struct w90xx *pen, u8 cmd)
++{
++	int ret;
++
++	mutex_lock(&pen->cmd_lock);
++	ret = i2c_master_send(pen->client, &cmd, 1);
++	mutex_unlock(&pen->cmd_lock);
++	return ret == 1 ? 0 : (ret < 0 ? ret : -EIO);
++}
++
++static void w90xx_charge_work(struct work_struct *work)
++{
++	struct w90xx *pen = container_of(to_delayed_work(work), struct w90xx, charge_work);
++	struct device *dev = &pen->client->dev;
++	int ret;
++
++	if (!READ_ONCE(pen->docked)) {
++		pen->charge_stage = 0;
++		ret = w90xx_send(pen, W90XX_BLE_KEEP_OFF);
++		if (ret)
++			dev_dbg(dev, "could not stop pen charging: %d\n", ret);
++		return;
++	}
++
++	if (pen->charge_stage == 0) {
++		ret = w90xx_send(pen, W90XX_BLE_ENABLE);
++		if (!ret) {
++			usleep_range(20000, 25000);
++			ret = w90xx_send(pen, W90XX_BLE_START);
++		}
++		if (!ret) {
++			pen->charge_stage = 1;
++			dev_info(dev, "pen charging started\n");
++		} else {
++			dev_warn(dev, "could not start pen charging: %d\n", ret);
++		}
++		queue_delayed_work(system_dfl_wq, &pen->charge_work,
++				   msecs_to_jiffies(W90XX_CHARGE_DELAY_MS));
++		return;
++	}
++
++	if (pen->charge_stage == 1) {
++		ret = w90xx_send(pen, W90XX_BLE_KEEP_ON);
++		if (ret) {
++			queue_delayed_work(system_dfl_wq, &pen->charge_work,
++					   msecs_to_jiffies(W90XX_CHARGE_DELAY_MS));
++			return;
++		}
++		pen->charge_stage = 2;
++	}
++
++	/* The answer arrives as a reply packet through the pen interrupt */
++	ret = w90xx_send(pen, W90XX_GARAGE_STATUS);
++	if (ret)
++		dev_dbg(dev, "could not query the garage: %d\n", ret);
++	queue_delayed_work(system_dfl_wq, &pen->charge_work,
++			   msecs_to_jiffies(W90XX_STATUS_PERIOD_MS));
++}
++
++static void w90xx_garage_reply(struct w90xx *pen, const u8 *d)
++{
++	u8 state = d[2] & 0x0f;
++
++	if (state == W90XX_CHG_FULL)
++		WRITE_ONCE(pen->charge, PEN_CHARGE_FULL);
++	else if (state == W90XX_CHG_OFF || state == W90XX_CHG_OFF_KEEP_1 ||
++		 state == W90XX_CHG_OFF_KEEP_2)
++		WRITE_ONCE(pen->charge, PEN_NOT_CHARGING);
++	else
++		WRITE_ONCE(pen->charge, PEN_CHARGING);
++	if (d[5] == 1 || d[5] == 2)
++		WRITE_ONCE(pen->garage_direction, d[5]);
++	sysfs_notify(&pen->client->dev.kobj, NULL, "pen_charging");
++	sysfs_notify(&pen->client->dev.kobj, NULL, "pen_orientation");
++}
++
++static void w90xx_update_docked(struct w90xx *pen)
++{
++	bool docked = gpiod_get_value_cansleep(pen->pdct) > 0;
++
++	if (docked == READ_ONCE(pen->docked))
++		return;
++	WRITE_ONCE(pen->docked, docked);
++	pen->charge_stage = 0;
++	WRITE_ONCE(pen->garage_direction, 0);
++	WRITE_ONCE(pen->charge, docked ? PEN_CHARGING : PEN_NOT_CHARGING);
++	input_report_switch(pen->input, SW_PEN_INSERTED, docked);
++	input_sync(pen->input);
++	sysfs_notify(&pen->client->dev.kobj, NULL, "pen_docked");
++	sysfs_notify(&pen->client->dev.kobj, NULL, "pen_charging");
++	sysfs_notify(&pen->client->dev.kobj, NULL, "pen_orientation");
++	dev_info(&pen->client->dev, "pen %s\n", docked ? "docked" : "undocked");
++	mod_delayed_work(system_dfl_wq, &pen->charge_work, 0);
++}
++
++static irqreturn_t w90xx_pdct_irq(int irq, void *dev_id)
++{
++	w90xx_update_docked(dev_id);
++	return IRQ_HANDLED;
++}
++
++static void w90xx_stop_charge_work(void *data)
++{
++	struct w90xx *pen = data;
++
++	cancel_delayed_work_sync(&pen->charge_work);
++}
++
++static bool dump;
++module_param(dump, bool, 0644);
++MODULE_PARM_DESC(dump, "Log packets whose header byte changed");
++
++static irqreturn_t w90xx_irq(int irq, void *dev_id)
++{
++	struct w90xx *pen = dev_id;
++	struct input_dev *input = pen->input;
++	u8 d[W90XX_COORD_LEN];
++	bool prox, tip;
++	int pressure, ret;
++
++	ret = i2c_master_recv(pen->client, d, sizeof(d));
++	if (ret != sizeof(d)) {
++		dev_err_ratelimited(&pen->client->dev, "read failed: %d\n", ret);
++		return IRQ_HANDLED;
++	}
++
++	if (dump && d[0] != pen->last_hdr)
++		dev_info(&pen->client->dev, "pkt %*ph\n", 10, d);
++	pen->last_hdr = d[0];
++
++	if ((d[0] & 0x0f) == W90XX_REPLY_PACKET && d[1] == W90XX_REPLY_GARAGE) {
++		w90xx_garage_reply(pen, d);
++		return IRQ_HANDLED;
++	}
++	if ((d[0] & 0x0f) != W90XX_COORD_PACKET)
++		return IRQ_HANDLED;
++
++	/* 0x80: pen in range (hovering or touching), 0x10: tip down */
++	prox = d[0] & 0x80;
++	tip = d[0] & 0x10;
++	pressure = ((d[5] & 0x0f) << 8) | d[6];
++
++	if (prox && !pen->tool)
++		pen->tool = (d[0] & 0x40) ? BTN_TOOL_RUBBER : BTN_TOOL_PEN;
++
++	if (pen->tool) {
++		if (prox) {
++			input_report_abs(input, ABS_X, (d[1] << 8) | d[2]);
++			input_report_abs(input, ABS_Y, (d[3] << 8) | d[4]);
++			input_report_abs(input, ABS_DISTANCE, tip ? 0 : d[7]);
++			input_report_abs(input, ABS_TILT_X, (s8)d[8]);
++			input_report_abs(input, ABS_TILT_Y, (s8)d[9]);
++		}
++		input_report_abs(input, ABS_PRESSURE, tip ? pressure : 0);
++		input_report_key(input, BTN_TOUCH, tip && pressure > 0);
++		input_report_key(input, BTN_STYLUS, prox && (d[0] & 0x20));
++		input_report_key(input, pen->tool, prox);
++		input_sync(input);
++	}
++
++	if (!prox)
++		pen->tool = 0;
++
++	return IRQ_HANDLED;
++}
++
++static int w90xx_probe(struct i2c_client *client)
++{
++	static const u8 start = W90XX_CMD_START;
++	struct device *dev = &client->dev;
++	struct gpio_desc *fwe;
++	struct input_dev *input;
++	struct w90xx *pen;
++	u32 max_x = W90XX_MAX_X, max_y = W90XX_MAX_Y, w_mm = 273, h_mm = 167;
++	int ret;
++
++	pen = devm_kzalloc(dev, sizeof(*pen), GFP_KERNEL);
++	if (!pen)
++		return -ENOMEM;
++	pen->client = client;
++	mutex_init(&pen->cmd_lock);
++	INIT_DELAYED_WORK(&pen->charge_work, w90xx_charge_work);
++	i2c_set_clientdata(client, pen);
++
++	pen->pdct = devm_gpiod_get_optional(dev, "pdct", GPIOD_IN);
++	if (IS_ERR(pen->pdct))
++		return dev_err_probe(dev, PTR_ERR(pen->pdct), "failed to get pdct gpio\n");
++
++	/* Must stay low or the digitizer enters its firmware update mode */
++	fwe = devm_gpiod_get(dev, "fwe", GPIOD_OUT_LOW);
++	if (IS_ERR(fwe))
++		return dev_err_probe(dev, PTR_ERR(fwe), "failed to get fwe gpio\n");
++
++	ret = devm_regulator_get_enable(dev, "vdd");
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to enable vdd\n");
++	msleep(200);
++
++	input = devm_input_allocate_device(dev);
++	if (!input)
++		return -ENOMEM;
++	pen->input = input;
++
++	input->name = "Wacom W90xx Pen";
++	input->id.bustype = BUS_I2C;
++	__set_bit(INPUT_PROP_DIRECT, input->propbit);
++	input_set_capability(input, EV_KEY, BTN_TOUCH);
++	input_set_capability(input, EV_KEY, BTN_STYLUS);
++	input_set_capability(input, EV_KEY, BTN_TOOL_PEN);
++	input_set_capability(input, EV_KEY, BTN_TOOL_RUBBER);
++	/* Defaults fit the Tab S7+ (273x167mm); other boards set their own */
++	device_property_read_u32(dev, "touchscreen-size-x", &max_x);
++	device_property_read_u32(dev, "touchscreen-size-y", &max_y);
++	device_property_read_u32(dev, "touchscreen-x-mm", &w_mm);
++	device_property_read_u32(dev, "touchscreen-y-mm", &h_mm);
++	input_set_abs_params(input, ABS_X, 0, max_x, 4, 0);
++	input_set_abs_params(input, ABS_Y, 0, max_y, 4, 0);
++	input_abs_set_res(input, ABS_X, max_x / w_mm);
++	input_abs_set_res(input, ABS_Y, max_y / h_mm);
++	input_set_abs_params(input, ABS_PRESSURE, 0, W90XX_MAX_PRESSURE, 0, 0);
++	input_set_abs_params(input, ABS_DISTANCE, 0, 255, 0, 0);
++	input_set_abs_params(input, ABS_TILT_X, -W90XX_MAX_TILT, W90XX_MAX_TILT, 0, 0);
++	input_set_abs_params(input, ABS_TILT_Y, -W90XX_MAX_TILT, W90XX_MAX_TILT, 0, 0);
++	if (pen->pdct)
++		input_set_capability(input, EV_SW, SW_PEN_INSERTED);
++
++	ret = input_register_device(input);
++	if (ret)
++		return ret;
++
++	ret = devm_request_threaded_irq(dev, client->irq, NULL, w90xx_irq,
++					IRQF_ONESHOT, "w90xx", pen);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to request irq\n");
++
++	ret = i2c_master_send(client, &start, 1);
++	if (ret != 1)
++		return dev_err_probe(dev, ret < 0 ? ret : -EIO, "digitizer not responding\n");
++
++	if (pen->pdct) {
++		ret = devm_add_action_or_reset(dev, w90xx_stop_charge_work, pen);
++		if (ret)
++			return ret;
++		ret = devm_request_threaded_irq(dev, gpiod_to_irq(pen->pdct), NULL,
++						w90xx_pdct_irq,
++						IRQF_TRIGGER_RISING | IRQF_TRIGGER_FALLING |
++						IRQF_ONESHOT, "w90xx-pdct", pen);
++		if (ret)
++			return dev_err_probe(dev, ret, "failed to request pdct irq\n");
++		w90xx_update_docked(pen);
++		if (!pen->docked) {
++			input_report_switch(input, SW_PEN_INSERTED, 0);
++			input_sync(input);
++		}
++	}
++
++	dev_info(dev, "pen digitizer started\n");
++	return 0;
++}
++
++/* Raw COM_BLE_C_* command, 0-5 for 0xe8-0xed; for tests */
++static ssize_t ble_charge_store(struct device *dev, struct device_attribute *attr,
++				const char *buf, size_t count)
++{
++	struct w90xx *pen = dev_get_drvdata(dev);
++	unsigned int mode;
++	int ret;
++
++	ret = kstrtouint(buf, 0, &mode);
++	if (ret)
++		return ret;
++	if (mode > W90XX_BLE_CHARGE_MAX)
++		return -EINVAL;
++
++	ret = w90xx_send(pen, W90XX_BLE_CHARGE_BASE + mode);
++	return ret ? ret : count;
++}
++static DEVICE_ATTR_WO(ble_charge);
++
++static ssize_t pen_docked_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct w90xx *pen = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%d\n", READ_ONCE(pen->docked));
++}
++static DEVICE_ATTR_RO(pen_docked);
++
++static ssize_t pen_charging_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	static const char * const names[] = { "unknown", "charging", "full", "not-charging" };
++	struct w90xx *pen = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%s\n", names[READ_ONCE(pen->charge)]);
++}
++static DEVICE_ATTR_RO(pen_charging);
++
++/* Which way round the pen sits on the garage, from the garage reply */
++static ssize_t pen_orientation_show(struct device *dev, struct device_attribute *attr, char *buf)
++{
++	struct w90xx *pen = dev_get_drvdata(dev);
++	u8 dir = READ_ONCE(pen->garage_direction);
++
++	return sysfs_emit(buf, "%s\n", dir == 1 ? "upside" : dir == 2 ? "downside" : "unknown");
++}
++static DEVICE_ATTR_RO(pen_orientation);
++
++/*
++ * Samsung's "Reset S Pen": the docked pen forgets its BLE bond and advertises
++ * for a new host. Never automatic, since it destroys a valid bond.
++ */
++static ssize_t pen_ble_reset_store(struct device *dev, struct device_attribute *attr,
++				   const char *buf, size_t count)
++{
++	struct w90xx *pen = dev_get_drvdata(dev);
++	bool reset;
++	int ret;
++
++	ret = kstrtobool(buf, &reset);
++	if (ret)
++		return ret;
++	if (!reset)
++		return -EINVAL;
++	if (!pen->pdct || !READ_ONCE(pen->docked))
++		return -ENODEV;
++
++	cancel_delayed_work_sync(&pen->charge_work);
++	ret = w90xx_send(pen, W90XX_BLE_RESET);
++	/* RESET charges like START: KEEP_ON follows */
++	pen->charge_stage = ret ? 0 : 1;
++	mod_delayed_work(system_dfl_wq, &pen->charge_work,
++			 ret ? 0 : msecs_to_jiffies(W90XX_CHARGE_DELAY_MS));
++	if (ret)
++		return ret;
++	dev_info(dev, "pen BLE reset for pairing\n");
++	return count;
++}
++static DEVICE_ATTR_WO(pen_ble_reset);
++
++static struct attribute *w90xx_attrs[] = {
++	&dev_attr_ble_charge.attr,
++	&dev_attr_pen_docked.attr,
++	&dev_attr_pen_charging.attr,
++	&dev_attr_pen_orientation.attr,
++	&dev_attr_pen_ble_reset.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(w90xx);
++
++static const struct of_device_id w90xx_of_match[] = {
++	{ .compatible = "samsung,wacom-w90xx" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, w90xx_of_match);
++
++static struct i2c_driver w90xx_driver = {
++	.driver = {
++		.name = "samsung-w90xx",
++		.of_match_table = w90xx_of_match,
++		.dev_groups = w90xx_groups,
++	},
++	.probe = w90xx_probe,
++};
++module_i2c_driver(w90xx_driver);
++
++MODULE_DESCRIPTION("Wacom W90xx pen digitizer driver");
++MODULE_LICENSE("GPL");
+-- 
+2.56.1
+

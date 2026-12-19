@@ -1,0 +1,2 @@
+#!/bin/sh
+exec ssh -F "$HOME/Projects/gts4l-mainline/research/ssh_config" gts4l "$@"

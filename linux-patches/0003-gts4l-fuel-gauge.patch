@@ -1,0 +1,70 @@
+From fbeb420b5cf2ecd466b1ddf236f672d31522b761 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:27:46 +0100
+Subject: [PATCH 3/3] gts4l: fuel gauge
+
+S2MU004 fuel gauge through the S2MU005 driver (same registers), on the
+GPIO I2C bus at pins 2/3; GPIO 0-3 are not locked on this board.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfkZ8fmEWLXsj3ygNNV
+---
+ .../dts/qcom/msm8998-samsung-gts4llte.dts     | 19 ++++++++++++++++++-
+ drivers/power/supply/s2mu005-battery.c        |  4 ++++
+ 2 files changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index 15eff5172bde..122c0e78b59c 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -143,6 +143,23 @@ i2c-muic {
+ 		#size-cells = <0>;
+ 	};
+ 
++	i2c-fuelgauge {
++		compatible = "i2c-gpio";
++		sda-gpios = <&tlmm 2 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		scl-gpios = <&tlmm 3 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		i2c-gpio,delay-us = <2>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		fuel-gauge@3b {
++			compatible = "samsung,s2mu004-fuel-gauge";
++			reg = <0x3b>;
++			/* stock fuelgauge,fuel_int */
++			interrupt-parent = <&tlmm>;
++			interrupts = <92 IRQ_TYPE_EDGE_FALLING>;
++		};
++	};
++
+ 	/* Stock wacom_ldo_en */
+ 	vdd_pen: pen-regulator {
+ 		compatible = "regulator-fixed";
+@@ -326,7 +343,7 @@ vreg_bob: bob {
+ 
+ &tlmm {
+ 	/* TZ-locked on this board (skipped by the stock kernel) */
+-	gpio-reserved-ranges = <0 4>, <10 2>, <41 2>, <81 4>;
++	gpio-reserved-ranges = <10 2>, <41 2>, <81 4>;
+ 
+ 	redriver_default: redriver-default-state {
+ 		ptn-en-pins {
+diff --git a/drivers/power/supply/s2mu005-battery.c b/drivers/power/supply/s2mu005-battery.c
+index 712f05051935..87d3d5a7973f 100644
+--- a/drivers/power/supply/s2mu005-battery.c
++++ b/drivers/power/supply/s2mu005-battery.c
+@@ -283,6 +283,10 @@ static int s2mu005_fg_i2c_probe(struct i2c_client *client)
+ }
+ 
+ static const struct of_device_id s2mu005_fg_of_match_table[] = {
++	{
++		.compatible = "samsung,s2mu004-fuel-gauge",
++		.data = &s2mu005_fg_desc,
++	},
+ 	{
+ 		.compatible = "samsung,s2mu005-fuel-gauge",
+ 		.data = &s2mu005_fg_desc,
+-- 
+2.56.1
+

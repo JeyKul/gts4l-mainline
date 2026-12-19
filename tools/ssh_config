@@ -1,0 +1,8 @@
+Host gts4l
+	HostName 172.16.43.1
+	User root
+	IdentityFile ~/.ssh/gts4l_claude
+	IdentitiesOnly yes
+	StrictHostKeyChecking no
+	UserKnownHostsFile /dev/null
+	LogLevel ERROR

@@ -1,0 +1,649 @@
+From 50fe06824c7363e5cc136fa573ed4e36131364c0 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 22:53:37 +0100
+Subject: [PATCH 1/3] gts4l: bring-up DTS, emergency combo, debug hacks
+
+Galaxy Tab S4 LTE board DTS (UFS, USB peripheral, keys, reserved memory),
+emergency reboot combo, QMP USBC orientation parameter and an efifb
+earlycon hack for S-Boot's splash buffer.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfkZ8fmEWLXsj3ygNNV
+---
+ arch/arm64/boot/dts/qcom/Makefile             |   1 +
+ .../dts/qcom/msm8998-samsung-gts4llte.dts     | 367 ++++++++++++++++++
+ drivers/firmware/efi/earlycon.c               |  13 +
+ drivers/input/misc/Kconfig                    |   6 +
+ drivers/input/misc/Makefile                   |   1 +
+ drivers/input/misc/gts4l-emergency.c          | 159 ++++++++
+ drivers/phy/qualcomm/phy-qcom-qmp-usbc.c      |   7 +-
+ 7 files changed, 553 insertions(+), 1 deletion(-)
+ create mode 100644 arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+ create mode 100644 drivers/input/misc/gts4l-emergency.c
+
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index 88230c4e00ea..3b1049583173 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -169,6 +169,7 @@ dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-lenovo-miix-630.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-mtp.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-oneplus-cheeseburger.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-oneplus-dumpling.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-samsung-gts4llte.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-sony-xperia-yoshino-lilac.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-sony-xperia-yoshino-maple.dtb
+ dtb-$(CONFIG_ARCH_QCOM)	+= msm8998-sony-xperia-yoshino-poplar.dtb
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+new file mode 100644
+index 000000000000..0ede23b3778b
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -0,0 +1,367 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Samsung Galaxy Tab S4 LTE (SM-T835, gts4llte), board revision 06.
++ *
++ * Booted directly by S-Boot: v0 boot image, gzip kernel with this DTB
++ * appended. Regulator voltages are taken from the stock device tree.
++ */
++
++/dts-v1/;
++
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
++#include "msm8998.dtsi"
++#include "pm8005.dtsi"
++#include "pm8998.dtsi"
++
++/ {
++	model = "Samsung Galaxy Tab S4 LTE";
++	compatible = "samsung,gts4llte", "qcom,msm8998";
++	chassis-type = "tablet";
++
++	qcom,msm-id = <0x124 0x20001>;
++	qcom,board-id = <8 6>;
++
++	aliases {
++		serial0 = &blsp1_uart3;
++	};
++
++	chosen {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		/* S-Boot scans out this buffer: 2560x1600, split DSI */
++		framebuffer@9d400000 {
++			compatible = "simple-framebuffer";
++			reg = <0x0 0x9d400000 0x0 (2560 * 1600 * 4)>;
++			width = <2560>;
++			height = <1600>;
++			stride = <(2560 * 4)>;
++			format = "a8r8g8b8";
++		};
++	};
++
++	/* S-Boot's RAM partitions; uniLoader passes this DTB unchanged */
++	memory@80000000 {
++		device_type = "memory";
++		reg = <0x0 0x80000000 0x0 0x80000000>,
++		      <0x1 0x00000000 0x0 0x7e4c0000>;
++	};
++
++	reserved-memory {
++		ss_plog@84b00000 {
++			reg = <0x0 0x84b00000 0x0 0x400000>;
++			no-map;
++		};
++
++		ramoops@84f00000 {
++			compatible = "ramoops";
++			reg = <0x0 0x84f00000 0x0 0x100000>;
++			/* Same layout as TWRP, so it can read our log */
++			record-size = <0x40000>;
++			console-size = <0x40000>;
++			ftrace-size = <0x40000>;
++			pmsg-size = <0x40000>;
++			no-map;
++		};
++
++		sec_debug@85000000 {
++			reg = <0x0 0x85000000 0x0 0x800000>;
++			no-map;
++		};
++
++		/* Rest of Samsung's removed_regions (0x85800000-0x8a100000) */
++		removed@89100000 {
++			reg = <0x0 0x89100000 0x0 0x1000000>;
++			no-map;
++		};
++
++		modem_shared@96400000 {
++			reg = <0x0 0x96400000 0x0 0x6000000>;
++			no-map;
++		};
++
++		splash_region@9d400000 {
++			reg = <0x0 0x9d400000 0x0 0x2400000>;
++			no-map;
++		};
++
++		tima@9f800000 {
++			reg = <0x0 0x9f800000 0x0 0x200000>;
++			no-map;
++		};
++
++		rkp@9fa00000 {
++			reg = <0x0 0x9fa00000 0x0 0xd00000>;
++			no-map;
++		};
++
++		qseecom@fb200000 {
++			reg = <0x0 0xfb200000 0x0 0x2400000>;
++			no-map;
++		};
++
++		secure_camera@fd600000 {
++			reg = <0x0 0xfd600000 0x0 0x2a00000>;
++			no-map;
++		};
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++		pinctrl-names = "default";
++		pinctrl-0 = <&vol_up_key_default>;
++
++		key-volup {
++			label = "Volume Up";
++			gpios = <&pm8998_gpios 6 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++			debounce-interval = <15>;
++		};
++	};
++
++	/* PTN36502 USB3 redriver, set up from userspace for now */
++	i2c-usb-redriver {
++		compatible = "i2c-gpio";
++		sda-gpios = <&tlmm 93 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		scl-gpios = <&tlmm 94 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		i2c-gpio,delay-us = <2>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&redriver_default>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++	};
++
++	/* S2MU004 (MUIC routes D+/D-), set up from userspace for now */
++	i2c-muic {
++		compatible = "i2c-gpio";
++		sda-gpios = <&tlmm 119 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		scl-gpios = <&tlmm 40 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
++		i2c-gpio,delay-us = <2>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++	};
++
++	vph_pwr: vph-pwr-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "vph_pwr";
++		regulator-min-microvolt = <3700000>;
++		regulator-max-microvolt = <3700000>;
++		regulator-always-on;
++		regulator-boot-on;
++	};
++};
++
++/* Samsung's carveouts differ from the reference layout */
++/delete-node/ &spss_mem;
++/delete-node/ &ipa_fw_mem;
++/delete-node/ &ipa_gsi_mem;
++/delete-node/ &gpu_mem;
++
++&adsp_mem {
++	reg = <0x0 0x8a500000 0x0 0x2700000>;
++};
++
++&mpss_mem {
++	reg = <0x0 0x8cc00000 0x0 0x7800000>;
++};
++
++&venus_mem {
++	reg = <0x0 0x94400000 0x0 0x500000>;
++};
++
++&slpi_mem {
++	reg = <0x0 0x94900000 0x0 0xc00000>;
++};
++
++&mba_mem {
++	reg = <0x0 0x95500000 0x0 0x200000>;
++};
++
++&pm8998_gpios {
++	/* PTN36502 redriver LDO */
++	redriver-en-hog {
++		gpio-hog;
++		gpios = <15 GPIO_ACTIVE_HIGH>;
++		output-high;
++		line-name = "redriver_en";
++	};
++
++	vol_up_key_default: vol-up-key-default-state {
++		pins = "gpio6";
++		function = "normal";
++		bias-pull-up;
++		input-enable;
++		qcom,drive-strength = <PMIC_GPIO_STRENGTH_NO>;
++	};
++};
++
++&pm8998_resin {
++	linux,code = <KEY_VOLUMEDOWN>;
++	status = "okay";
++};
++
++&qusb2phy {
++	vdd-supply = <&vreg_l1a_0p875>;
++	vdda-pll-supply = <&vreg_l12a_1p8>;
++	vdda-phy-dpdm-supply = <&vreg_l24a_3p088>;
++	status = "okay";
++};
++
++&rpm_requests {
++	regulators-0 {
++		compatible = "qcom,rpm-pm8998-regulators";
++
++		vdd_s1-supply = <&vph_pwr>;
++		vdd_s2-supply = <&vph_pwr>;
++		vdd_s3-supply = <&vph_pwr>;
++		vdd_s4-supply = <&vph_pwr>;
++		vdd_s5-supply = <&vph_pwr>;
++		vdd_s6-supply = <&vph_pwr>;
++		vdd_s7-supply = <&vph_pwr>;
++		vdd_s8-supply = <&vph_pwr>;
++		vdd_s9-supply = <&vph_pwr>;
++		vdd_s10-supply = <&vph_pwr>;
++		vdd_s11-supply = <&vph_pwr>;
++		vdd_s12-supply = <&vph_pwr>;
++		vdd_s13-supply = <&vph_pwr>;
++		vdd_lvs1_lvs2-supply = <&vreg_s4a_1p8>;
++
++		/* Values from the stock device tree */
++		vreg_s3a_1p352: s3 {
++			regulator-min-microvolt = <1352000>;
++			regulator-max-microvolt = <1352000>;
++		};
++
++		vreg_s4a_1p8: s4 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-allow-set-load;
++		};
++
++		vreg_s5a: s5 {
++			regulator-min-microvolt = <1904000>;
++			regulator-max-microvolt = <2040000>;
++		};
++
++		vreg_s7a: s7 {
++			regulator-min-microvolt = <900000>;
++			regulator-max-microvolt = <1028000>;
++		};
++
++		vreg_l1a_0p875: l1 {
++			regulator-min-microvolt = <880000>;
++			regulator-max-microvolt = <880000>;
++			regulator-allow-set-load;
++		};
++
++		vreg_l2a_1p2: l2 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-allow-set-load;
++		};
++
++		vreg_l12a_1p8: l12 {
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++		};
++
++		vreg_l20a_2p952: l20 {
++			regulator-min-microvolt = <2952000>;
++			regulator-max-microvolt = <2952000>;
++			regulator-allow-set-load;
++		};
++
++		vreg_l24a_3p088: l24 {
++			regulator-min-microvolt = <3088000>;
++			regulator-max-microvolt = <3088000>;
++		};
++
++		vreg_l26a_1p2: l26 {
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-allow-set-load;
++		};
++
++		vreg_lvs2a_1p8: lvs2 {
++		};
++	};
++
++	/* BOB is an RPM resource here; no PMI8998 on the SPMI bus */
++	regulators-1 {
++		compatible = "qcom,rpm-pmi8998-regulators";
++
++		vdd_bob-supply = <&vph_pwr>;
++
++		vreg_bob: bob {
++			regulator-min-microvolt = <3312000>;
++			regulator-max-microvolt = <3600000>;
++		};
++	};
++};
++
++&tlmm {
++	/* TZ-locked on this board (skipped by the stock kernel) */
++	gpio-reserved-ranges = <0 4>, <10 2>, <41 2>, <81 4>;
++
++	redriver_default: redriver-default-state {
++		ptn-en-pins {
++			pins = "gpio9";
++			function = "gpio";
++			bias-disable;
++			input-enable;
++		};
++
++		i2c-pins {
++			pins = "gpio93", "gpio94";
++			function = "gpio";
++			bias-disable;
++			drive-strength = <2>;
++		};
++
++		con-sel-pins {
++			pins = "gpio38";
++			function = "gpio";
++			bias-disable;
++			input-enable;
++		};
++	};
++
++};
++
++&ufshc {
++	vcc-supply = <&vreg_l20a_2p952>;
++	vccq-supply = <&vreg_l26a_1p2>;
++	vccq2-supply = <&vreg_s4a_1p8>;
++	vcc-max-microamp = <750000>;
++	vccq-max-microamp = <560000>;
++	vccq2-max-microamp = <750000>;
++	status = "okay";
++};
++
++&ufsphy {
++	vdda-phy-supply = <&vreg_l1a_0p875>;
++	vdda-pll-supply = <&vreg_l2a_1p2>;
++	status = "okay";
++};
++
++&usb3 {
++	status = "okay";
++};
++
++/* High speed alone never connects here (seen on the iOS port too) */
++&usb3_dwc3 {
++	dr_mode = "peripheral";
++};
++
++&usb3phy {
++	vdda-phy-supply = <&vreg_l1a_0p875>;
++	vdda-pll-supply = <&vreg_l2a_1p2>;
++	status = "okay";
++};
++
++/* S-Boot leaves the display scanning out through this SMMU */
++&mmss_smmu {
++	status = "disabled";
++};
+diff --git a/drivers/firmware/efi/earlycon.c b/drivers/firmware/efi/earlycon.c
+index 3d060d59968c..2e89364e2142 100644
+--- a/drivers/firmware/efi/earlycon.c
++++ b/drivers/firmware/efi/earlycon.c
+@@ -233,6 +233,19 @@ static int __init efi_earlycon_setup(struct earlycon_device *device,
+ 
+ 	fb_wb = opt && !strcmp(opt, "ram");
+ 
++	/* gts4l debug: S-Boot's splash buffer, no EFI involved */
++	if (si->orig_video_isVGA != VIDEO_TYPE_EFI) {
++		struct screen_info *w = (struct screen_info *)si;
++
++		w->orig_video_isVGA = VIDEO_TYPE_EFI;
++		w->lfb_base = 0x9d400000;
++		w->lfb_width = 2560;
++		w->lfb_height = 1600;
++		w->lfb_depth = 32;
++		w->lfb_linelength = 2560 * 4;
++		w->lfb_size = 2560 * 1600 * 4;
++	}
++
+ 	if (si->orig_video_isVGA != VIDEO_TYPE_EFI) {
+ 		fb_probed = true;
+ 		return -ENODEV;
+diff --git a/drivers/input/misc/Kconfig b/drivers/input/misc/Kconfig
+index 169768e3d5bb..b48c3145741b 100644
+--- a/drivers/input/misc/Kconfig
++++ b/drivers/input/misc/Kconfig
+@@ -1023,4 +1023,10 @@ config INPUT_STPMIC1_ONKEY
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called stpmic1_onkey.
+ 
++config INPUT_GTS4L_EMERGENCY
++	bool "Galaxy Tab S4 emergency reboot key combination"
++	help
++	  Reboot to recovery after Power, Volume Up and Volume Down are
++	  pressed together and released. Meant for bring-up.
++
+ endif
+diff --git a/drivers/input/misc/Makefile b/drivers/input/misc/Makefile
+index 1339619f0769..0bf74316bc1a 100644
+--- a/drivers/input/misc/Makefile
++++ b/drivers/input/misc/Makefile
+@@ -97,3 +97,4 @@ obj-$(CONFIG_INPUT_WM831X_ON)		+= wm831x-on.o
+ obj-$(CONFIG_INPUT_XEN_KBDDEV_FRONTEND)	+= xen-kbdfront.o
+ obj-$(CONFIG_INPUT_YEALINK)		+= yealink.o
+ obj-$(CONFIG_INPUT_IDEAPAD_SLIDEBAR)	+= ideapad_slidebar.o
++obj-$(CONFIG_INPUT_GTS4L_EMERGENCY)	+= gts4l-emergency.o
+diff --git a/drivers/input/misc/gts4l-emergency.c b/drivers/input/misc/gts4l-emergency.c
+new file mode 100644
+index 000000000000..f2789eba213f
+--- /dev/null
++++ b/drivers/input/misc/gts4l-emergency.c
+@@ -0,0 +1,159 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Bring-up escape hatch: press Power + Volume Up + Volume Down together, then
++ * release them to reboot into recovery. Firing on release avoids the bootloader
++ * seeing the volume keys held, which selects download mode.
++ */
++
++#include <linux/init.h>
++#include <linux/io.h>
++#include <linux/input.h>
++#include <linux/module.h>
++#include <linux/printk.h>
++#include <linux/reboot.h>
++#include <linux/slab.h>
++#include <linux/timer.h>
++#include <linux/workqueue.h>
++
++#define EMERGENCY_FALLBACK_MS	5000
++
++/* S-Boot reads the restart reason from IMEM; Samsung's value for recovery */
++#define GTS4L_RESTART_REASON	0x146bf65c
++#define GTS4L_RESTART_RECOVERY	0x77665502
++
++static DEFINE_SPINLOCK(emergency_lock);
++static unsigned int emergency_down;
++static bool emergency_armed;
++static bool emergency_fired;
++
++static void emergency_fallback(struct timer_list *unused)
++{
++	pr_emerg("gts4l-emergency: clean restart stuck, forcing reset\n");
++	emergency_restart();
++}
++static DEFINE_TIMER(emergency_timer, emergency_fallback);
++
++static void emergency_work_fn(struct work_struct *work)
++{
++	void __iomem *reason;
++
++	pr_emerg("gts4l-emergency: rebooting to recovery\n");
++	reason = ioremap(GTS4L_RESTART_REASON, 4);
++	if (reason) {
++		writel(GTS4L_RESTART_RECOVERY, reason);
++		iounmap(reason);
++	}
++	mod_timer(&emergency_timer, jiffies + msecs_to_jiffies(EMERGENCY_FALLBACK_MS));
++	kernel_restart("recovery");
++}
++static DECLARE_WORK(emergency_work, emergency_work_fn);
++
++static void emergency_event(struct input_handle *handle, unsigned int type,
++			    unsigned int code, int value)
++{
++	unsigned long flags;
++	unsigned int bit;
++
++	if (type != EV_KEY || value == 2)
++		return;
++
++	switch (code) {
++	case KEY_POWER:
++		bit = BIT(0);
++		break;
++	case KEY_VOLUMEUP:
++		bit = BIT(1);
++		break;
++	case KEY_VOLUMEDOWN:
++		bit = BIT(2);
++		break;
++	default:
++		return;
++	}
++
++	spin_lock_irqsave(&emergency_lock, flags);
++	if (value)
++		emergency_down |= bit;
++	else
++		emergency_down &= ~bit;
++
++	if (emergency_down == (BIT(0) | BIT(1) | BIT(2)))
++		emergency_armed = true;
++
++	if (emergency_armed && !emergency_down && !emergency_fired) {
++		emergency_fired = true;
++		schedule_work(&emergency_work);
++	}
++	spin_unlock_irqrestore(&emergency_lock, flags);
++}
++
++static int emergency_connect(struct input_handler *handler, struct input_dev *dev,
++			     const struct input_device_id *id)
++{
++	struct input_handle *handle;
++	int ret;
++
++	handle = kzalloc(sizeof(*handle), GFP_KERNEL);
++	if (!handle)
++		return -ENOMEM;
++
++	handle->dev = dev;
++	handle->handler = handler;
++	handle->name = "gts4l-emergency";
++
++	ret = input_register_handle(handle);
++	if (ret)
++		goto err_free;
++
++	ret = input_open_device(handle);
++	if (ret)
++		goto err_unregister;
++
++	return 0;
++
++err_unregister:
++	input_unregister_handle(handle);
++err_free:
++	kfree(handle);
++	return ret;
++}
++
++static void emergency_disconnect(struct input_handle *handle)
++{
++	input_close_device(handle);
++	input_unregister_handle(handle);
++	kfree(handle);
++}
++
++static const struct input_device_id emergency_ids[] = {
++	{
++		.flags = INPUT_DEVICE_ID_MATCH_EVBIT | INPUT_DEVICE_ID_MATCH_KEYBIT,
++		.evbit = { BIT_MASK(EV_KEY) },
++		.keybit = { [BIT_WORD(KEY_POWER)] = BIT_MASK(KEY_POWER) },
++	},
++	{
++		.flags = INPUT_DEVICE_ID_MATCH_EVBIT | INPUT_DEVICE_ID_MATCH_KEYBIT,
++		.evbit = { BIT_MASK(EV_KEY) },
++		.keybit = { [BIT_WORD(KEY_VOLUMEUP)] = BIT_MASK(KEY_VOLUMEUP) },
++	},
++	{
++		.flags = INPUT_DEVICE_ID_MATCH_EVBIT | INPUT_DEVICE_ID_MATCH_KEYBIT,
++		.evbit = { BIT_MASK(EV_KEY) },
++		.keybit = { [BIT_WORD(KEY_VOLUMEDOWN)] = BIT_MASK(KEY_VOLUMEDOWN) },
++	},
++	{ }
++};
++
++static struct input_handler emergency_handler = {
++	.event = emergency_event,
++	.connect = emergency_connect,
++	.disconnect = emergency_disconnect,
++	.name = "gts4l-emergency",
++	.id_table = emergency_ids,
++};
++
++static int __init emergency_init(void)
++{
++	return input_register_handler(&emergency_handler);
++}
++device_initcall(emergency_init);
+diff --git a/drivers/phy/qualcomm/phy-qcom-qmp-usbc.c b/drivers/phy/qualcomm/phy-qcom-qmp-usbc.c
+index 509e683740ab..0cd9c1092502 100644
+--- a/drivers/phy/qualcomm/phy-qcom-qmp-usbc.c
++++ b/drivers/phy/qualcomm/phy-qcom-qmp-usbc.c
+@@ -1931,6 +1931,10 @@ static struct phy *qmp_usbc_phy_xlate(struct device *dev, const struct of_phandl
+ 	return ERR_PTR(-EINVAL);
+ }
+ 
++/* Bring-up: plug orientation for boards without a Type-C mux driver yet */
++static bool reverse_orientation;
++module_param(reverse_orientation, bool, 0444);
++
+ static int qmp_usbc_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -1946,7 +1950,8 @@ static int qmp_usbc_probe(struct platform_device *pdev)
+ 	qmp->dev = dev;
+ 	dev_set_drvdata(dev, qmp);
+ 
+-	qmp->orientation = TYPEC_ORIENTATION_NORMAL;
++	qmp->orientation = reverse_orientation ? TYPEC_ORIENTATION_REVERSE :
++						 TYPEC_ORIENTATION_NORMAL;
+ 
+ 	qmp->cfg = of_device_get_match_data(dev);
+ 	if (!qmp->cfg)
+-- 
+2.56.1
+
