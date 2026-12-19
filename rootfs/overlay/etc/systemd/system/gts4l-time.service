@@ -1,0 +1,11 @@
+[Unit]
+Description=Set the clock from the USB host
+After=systemd-networkd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/gts4l-time
+
+[Install]
+WantedBy=multi-user.target

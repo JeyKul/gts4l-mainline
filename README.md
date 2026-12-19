@@ -9,7 +9,7 @@ Mainline Linux (v7.4-rc7) with Arch Linux ARM on the Samsung Galaxy Tab S4 LTE
 | Part | State |
 |---|---|
 | Boot | S-Boot → uniLoader → Linux (direct S-Boot load is misaligned and crashes) |
-| Display | Bootloader framebuffer (simplefb / simpledrm), 2560x1600 |
+| Display | Bootloader framebuffer through simpledrm, 2560x1600; KDE Plasma (Wayland, software rendering) |
 | UFS storage | works |
 | USB | peripheral: serial + NCM network; MUIC and PTN36502 redriver set up in stage 1 |
 | Keys | power, volume up/down; Power+VolUp+VolDown (release) reboots to recovery |

@@ -1,0 +1,8 @@
+#!/bin/sh
+# No RTC driver yet and no NAT: take the time from an HTTP Date header via the host proxy
+for i in $(seq 1 30); do
+	d=$(curl -sI -m 5 -x http://172.16.43.2:3128 http://archlinuxarm.org 2>/dev/null | sed -n "s/^[Dd]ate: //p" | tr -d "\r")
+	[ -n "$d" ] && date -s "$d" >/dev/null && exit 0
+	sleep 2
+done
+exit 1
