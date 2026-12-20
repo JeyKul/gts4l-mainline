@@ -1,0 +1,113 @@
+From 0c87bebee766d8d19ef4afd3c54bfbe7edde8c45 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 00:39:55 +0100
+Subject: [PATCH 6/7] gts4l: Adreno 540
+
+GFX rail (PM8005 S1, stock range) kept on, zap shader region in free
+RAM, GFX3D root clock forced so the GX GDSC can power up, and the GPU
+SMMU capped at two context banks: the third belongs to TrustZone and
+touching it hangs the bus.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfkZ8fmEWLXsj3ygNNV
+---
+ .../dts/qcom/msm8998-samsung-gts4llte.dts     | 33 +++++++++++++++++++
+ drivers/clk/qcom/gpucc-msm8998.c              |  6 ++++
+ drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c    | 10 +++++-
+ 3 files changed, 48 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index 7706ae51cf09..c2aa6bf3130f 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -92,6 +92,12 @@ removed@89100000 {
+ 			no-map;
+ 		};
+ 
++		/* Free in Samsung's map; the zap shader is relocatable */
++		zap_shader_region: gpu@95800000 {
++			reg = <0x0 0x95800000 0x0 0x100000>;
++			no-map;
++		};
++
+ 		modem_shared@96400000 {
+ 			reg = <0x0 0x96400000 0x0 0x6000000>;
+ 			no-map;
+@@ -222,6 +228,33 @@ &mba_mem {
+ 	reg = <0x0 0x95500000 0x0 0x200000>;
+ };
+ 
++&adreno_smmu {
++	/* Context bank 2 is the TrustZone-owned secure GPU bank */
++	qcom,num-context-banks = <2>;
++};
++
++&adreno_gpu {
++	status = "okay";
++
++	zap-shader {
++		memory-region = <&zap_shader_region>;
++		firmware-name = "qcom/msm8998/gts4l/a540_zap.mdt";
++	};
++};
++
++&pm8005_regulators {
++	vdd_s1-supply = <&vph_pwr>;
++
++	/* VDD_GFX, stock range */
++	pm8005_s1: s1 {
++		regulator-min-microvolt = <516000>;
++		regulator-max-microvolt = <1088000>;
++		regulator-enable-ramp-delay = <500>;
++		/* The GX GDSC has no supply hook: keep the rail up */
++		regulator-always-on;
++	};
++};
++
+ &pm8998_gpios {
+ 	/* PTN36502 redriver LDO */
+ 	redriver-en-hog {
+diff --git a/drivers/clk/qcom/gpucc-msm8998.c b/drivers/clk/qcom/gpucc-msm8998.c
+index 066793e47f79..34b071b95608 100644
+--- a/drivers/clk/qcom/gpucc-msm8998.c
++++ b/drivers/clk/qcom/gpucc-msm8998.c
+@@ -331,6 +331,12 @@ static int gpucc_msm8998_probe(struct platform_device *pdev)
+ 	regmap_write_bits(regmap, gfx3d_clk.clkr.enable_reg, BIT(13), BIT(13));
+ 	/* tweak droop detector (GPUCC_GPU_DD_WRAP_CTRL) to reduce leakage */
+ 	regmap_write_bits(regmap, gfx3d_clk.clkr.enable_reg, BIT(0), BIT(0));
++	/*
++	 * The GX GDSC only powers up with its root clock running, which some
++	 * bootloaders leave off (downstream: qcom,force-enable-root-clk).
++	 * Force the GFX3D RCG root on.
++	 */
++	regmap_write_bits(regmap, gfx3d_clk_src.cmd_rcgr, BIT(1), BIT(1));
+ 
+ 	return qcom_cc_really_probe(&pdev->dev, &gpucc_msm8998_desc, regmap);
+ }
+diff --git a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+index 795e8ec7e8fa..64abb9ecb859 100644
+--- a/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
++++ b/drivers/iommu/arm/arm-smmu/arm-smmu-qcom.c
+@@ -452,10 +452,18 @@ static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
+ {
+ 	struct qcom_smmu *qsmmu = to_qcom_smmu(smmu);
+ 	unsigned int last_s2cr;
+-	u32 reg;
++	u32 reg, num_cbs;
+ 	u32 smr;
+ 	int i;
+ 
++	/*
++	 * Firmware may keep the last context banks for itself (e.g. a secure
++	 * GPU bank on Samsung MSM8998); touching them hangs the bus.
++	 */
++	if (!of_property_read_u32(smmu->dev->of_node, "qcom,num-context-banks", &num_cbs) &&
++	    num_cbs < smmu->num_context_banks)
++		smmu->num_context_banks = num_cbs;
++
+ 	/*
+ 	 * MSM8998 LPASS SMMU reports 13 context banks, but accessing
+ 	 * the last context bank crashes the system.
+-- 
+2.56.1
+

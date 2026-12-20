@@ -6,6 +6,7 @@ qcom_glink_rpm
 qcom_smd
 smd-rpm
 clk-smd-rpm
+rpmpd
 qcom_smd-regulator
 gcc-msm8998
 pinctrl-msm8998

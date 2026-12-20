@@ -1,0 +1,38 @@
+From c8d8644a7bc042a5835a516b1abf2864db6b4b87 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:44:13 +0100
+Subject: [PATCH 5/7] gts4l: vote CX/MX for the display, enable rpmpd
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfkZ8fmEWLXsj3ygNNV
+---
+ arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index e92a4dbe3f46..7706ae51cf09 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -10,6 +10,7 @@
+ 
+ #include <dt-bindings/clock/qcom,mmcc-msm8998.h>
+ #include <dt-bindings/input/input.h>
++#include <dt-bindings/power/qcom-rpmpd.h>
+ #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
+ #include "msm8998.dtsi"
+ #include "pm8005.dtsi"
+@@ -49,7 +50,10 @@ framebuffer@9d400000 {
+ 				 <&mmcc MDSS_VSYNC_CLK>,
+ 				 <&mmcc BIMC_SMMU_AHB_CLK>,
+ 				 <&mmcc BIMC_SMMU_AXI_CLK>;
+-			power-domains = <&mmcc MDSS_GDSC>, <&mmcc BIMC_SMMU_GDSC>;
++			/* CX/MX votes: rpmpd drops unvoted rails at sync_state */
++			power-domains = <&rpmpd MSM8998_VDDCX>, <&rpmpd MSM8998_VDDMX>,
++					<&mmcc MDSS_GDSC>, <&mmcc BIMC_SMMU_GDSC>;
++			required-opps = <&rpmpd_opp_nom>, <&rpmpd_opp_nom>;
+ 		};
+ 	};
+ 
+-- 
+2.56.1
+

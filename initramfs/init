@@ -77,7 +77,9 @@ mkdir -p /mnt/r
 for i in $(seq 1 25); do [ -b $D ] && break; sleep 0.2; done
 if mount -t ext4 -o rw,noatime $D /mnt/r 2>/dev/null; then
 	if [ -x /mnt/r/usr/lib/systemd/systemd ] && [ ! -e /mnt/r/.noswitch ]; then
-		mkdir -p /mnt/r/var/log
+		mkdir -p /mnt/r/var/log /mnt/r/etc/modprobe.d
+		# Module policy travels with the boot image, so a bad one is fixed by reflashing boot
+		cp /etc/gts4l-modprobe.conf /mnt/r/etc/modprobe.d/gts4l.conf
 		dmesg > /mnt/r/var/log/gts4l-stage1.log
 		echo "gts4l: switching to userdata" > /dev/kmsg
 		umount /sys/kernel/debug /sys/kernel/config /dev/pts 2>/dev/null

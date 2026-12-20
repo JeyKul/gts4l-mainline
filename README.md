@@ -16,7 +16,8 @@ Mainline Linux (v7.4-rc7) with Arch Linux ARM on the Samsung Galaxy Tab S4 LTE
 | Touchscreen | STM FTS1BA90A |
 | S Pen | Wacom W9019 |
 | Battery | S2MU004 fuel gauge |
-| Not yet | RPM power domains (rpmpd), GPU, Wi-Fi, audio, cameras, sensors |
+| GPU | Adreno 540 (FD540, Mesa), zap shader, SMMU capped to 2 banks (bank 2 is TrustZone)|
+| Not yet | native display (panel driver WIP: DPU sends frames, panel not prepared), Wi-Fi, audio, cameras, sensors |
 
 ## Layout
 
