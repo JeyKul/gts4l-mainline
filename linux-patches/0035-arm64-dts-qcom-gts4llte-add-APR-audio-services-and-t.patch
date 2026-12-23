@@ -1,0 +1,109 @@
+From c5da000e82893ee983462dc2b25a4afaeaefd676 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 19:32:26 +0100
+Subject: [PATCH 35/38] arm64: dts: qcom: gts4llte: add APR audio services and
+ the amp I2C bus
+
+APR on the ADSP glink edge as on sdm845, audio buffers on LPASS SMMU
+SID 1 (stock msm-audio-ion). blsp2_i2c5 carries the 4 TFA9896 speaker
+amps at 0x34-0x37.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../dts/qcom/msm8998-samsung-gts4llte.dts     | 66 +++++++++++++++++++
+ 1 file changed, 66 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index 0e829ddf2e07..7b22541d8a11 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -12,6 +12,7 @@
+ #include <dt-bindings/input/input.h>
+ #include <dt-bindings/power/qcom-rpmpd.h>
+ #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
++#include <dt-bindings/soc/qcom,apr.h>
+ #include "msm8998.dtsi"
+ #include "pm8005.dtsi"
+ #include "pm8998.dtsi"
+@@ -280,6 +281,66 @@ &remoteproc_adsp {
+ 	firmware-name = "qcom/msm8998/samsung/gts4l/adsp.mdt";
+ 
+ 	status = "okay";
++
++	glink-edge {
++		/* As sdm845; audio buffers on LPASS SMMU SID 1 (stock msm-audio-ion) */
++		apr {
++			compatible = "qcom,apr-v2";
++			qcom,glink-channels = "apr_audio_svc";
++			qcom,domain = <APR_DOMAIN_ADSP>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			qcom,intents = <512 20>;
++
++			service@3 {
++				reg = <APR_SVC_ADSP_CORE>;
++				compatible = "qcom,q6core";
++				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
++			};
++
++			q6afe: service@4 {
++				compatible = "qcom,q6afe";
++				reg = <APR_SVC_AFE>;
++				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
++
++				q6afedai: dais {
++					compatible = "qcom,q6afe-dais";
++					#address-cells = <1>;
++					#size-cells = <0>;
++					#sound-dai-cells = <1>;
++				};
++			};
++
++			q6asm: service@7 {
++				compatible = "qcom,q6asm";
++				reg = <APR_SVC_ASM>;
++				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
++
++				q6asmdai: dais {
++					compatible = "qcom,q6asm-dais";
++					#address-cells = <1>;
++					#size-cells = <0>;
++					#sound-dai-cells = <1>;
++					iommus = <&lpass_q6_smmu 1>;
++				};
++			};
++
++			q6adm: service@8 {
++				compatible = "qcom,q6adm";
++				reg = <APR_SVC_ADM>;
++				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
++
++				q6routing: routing {
++					compatible = "qcom,q6adm-routing";
++					#sound-dai-cells = <0>;
++				};
++			};
++		};
++	};
++};
++
++&lpass_q6_smmu {
++	status = "okay";
+ };
+ 
+ /* Stock ipa smp2p pair: the modem polls IPA power state through it */
+@@ -661,6 +722,11 @@ con-sel-pins {
+ 
+ };
+ 
++/* 4x TFA9896 speaker amps at 0x34-0x37 (stock i2c@c1b9000) */
++&blsp2_i2c5 {
++	status = "okay";
++};
++
+ &blsp2_i2c2 {
+ 	clock-frequency = <400000>;
+ 	status = "okay";
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
 From cb0b0e4be019e9e3d4b7d5232390879957156d9b Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Mon, 28 Aug 2023 13:42:16 +0200
-Subject: [PATCH 15/33] soc: qcom: cpr: Move common functions to new file
+Subject: [PATCH 15/38] soc: qcom: cpr: Move common functions to new file
 
 In preparation for implementing a new driver that will be handling
 CPRv3, CPRv4 and CPR-Hardened, format out common functions to a new

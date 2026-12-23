@@ -1,7 +1,7 @@
 From da4bcc2be6133f97ea7033cdd709f792a3fb62b3 Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Mon, 28 Aug 2023 13:42:19 +0200
-Subject: [PATCH 18/33] soc: qcom: cpr-common: Add threads support
+Subject: [PATCH 18/38] soc: qcom: cpr-common: Add threads support
 
 Add support for parsing per-CPR-thread data in preparation for introducing
 CPR3+ support.

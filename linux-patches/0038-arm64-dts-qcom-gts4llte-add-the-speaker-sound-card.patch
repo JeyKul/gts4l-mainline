@@ -1,0 +1,144 @@
+From 2770b73dbd044af0318a637fd858276fe4a7b049 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 19:38:18 +0100
+Subject: [PATCH 38/38] arm64: dts: qcom: gts4llte: add the speaker sound card
+
+Four TFA9896 on blsp2_i2c5, TERT TDM settings and pins from the stock DT,
+MultiMedia1 -> TERTIARY_TDM_RX_0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../dts/qcom/msm8998-samsung-gts4llte.dts     | 89 +++++++++++++++++++
+ 1 file changed, 89 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index 7b22541d8a11..c463cfedf97f 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -13,6 +13,8 @@
+ #include <dt-bindings/power/qcom-rpmpd.h>
+ #include <dt-bindings/pinctrl/qcom,pmic-gpio.h>
+ #include <dt-bindings/soc/qcom,apr.h>
++#include <dt-bindings/sound/qcom,q6afe.h>
++#include <dt-bindings/sound/qcom,q6asm.h>
+ #include "msm8998.dtsi"
+ #include "pm8005.dtsi"
+ #include "pm8998.dtsi"
+@@ -308,6 +310,17 @@ q6afedai: dais {
+ 					#address-cells = <1>;
+ 					#size-cells = <0>;
+ 					#sound-dai-cells = <1>;
++
++					/* Stock qcom,msm-dai-tdm-tert-rx */
++					dai@56 {
++						reg = <TERTIARY_TDM_RX_0>;
++						qcom,tdm-sync-mode = <1>;
++						qcom,tdm-sync-src = <1>;
++						qcom,tdm-data-out = <0>;
++						qcom,tdm-invert-sync = <1>;
++						qcom,tdm-data-delay = <1>;
++						qcom,tdm-data-align = <0>;
++					};
+ 				};
+ 			};
+ 
+@@ -322,6 +335,10 @@ q6asmdai: dais {
+ 					#size-cells = <0>;
+ 					#sound-dai-cells = <1>;
+ 					iommus = <&lpass_q6_smmu 1>;
++
++					dai@0 {
++						reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
++					};
+ 				};
+ 			};
+ 
+@@ -343,6 +360,49 @@ &lpass_q6_smmu {
+ 	status = "okay";
+ };
+ 
++&soc {
++	sound {
++		compatible = "samsung,gts4l-sndcard";
++		model = "Samsung Galaxy Tab S4";
++		pinctrl-0 = <&tert_tdm_active>;
++		pinctrl-names = "default";
++
++		mm1-dai-link {
++			link-name = "MultiMedia1";
++
++			cpu {
++				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
++			};
++		};
++
++		speaker-dai-link {
++			link-name = "Speakers";
++
++			cpu {
++				sound-dai = <&q6afedai TERTIARY_TDM_RX_0>;
++			};
++
++			platform {
++				sound-dai = <&q6routing>;
++			};
++
++			codec {
++				sound-dai = <&spk4>, <&spk3>, <&spk2>, <&spk1>;
++			};
++		};
++	};
++};
++
++&tlmm {
++	/* Stock tert_mi2s_active, sd0_active, sd1_active */
++	tert_tdm_active: tert-tdm-active-state {
++		pins = "gpio75", "gpio76", "gpio77", "gpio78";
++		function = "ter_mi2s";
++		drive-strength = <16>;
++		bias-disable;
++	};
++};
++
+ /* Stock ipa smp2p pair: the modem polls IPA power state through it */
+ &{/smp2p-mpss} {
+ 	ipa_smp2p_out: ipa-ap-to-modem {
+@@ -725,6 +785,35 @@ con-sel-pins {
+ /* 4x TFA9896 speaker amps at 0x34-0x37 (stock i2c@c1b9000) */
+ &blsp2_i2c5 {
+ 	status = "okay";
++
++	/* Slot order on TERT TDM: spk4, spk3, spk2, spk1 (Tfa9896.cnt) */
++	spk1: audio-codec@34 {
++		compatible = "nxp,tfa9896";
++		reg = <0x34>;
++		sound-name-prefix = "Spk1";
++		#sound-dai-cells = <0>;
++	};
++
++	spk2: audio-codec@35 {
++		compatible = "nxp,tfa9896";
++		reg = <0x35>;
++		sound-name-prefix = "Spk2";
++		#sound-dai-cells = <0>;
++	};
++
++	spk3: audio-codec@36 {
++		compatible = "nxp,tfa9896";
++		reg = <0x36>;
++		sound-name-prefix = "Spk3";
++		#sound-dai-cells = <0>;
++	};
++
++	spk4: audio-codec@37 {
++		compatible = "nxp,tfa9896";
++		reg = <0x37>;
++		sound-name-prefix = "Spk4";
++		#sound-dai-cells = <0>;
++	};
+ };
+ 
+ &blsp2_i2c2 {
+-- 
+2.56.1
+

@@ -19,7 +19,8 @@ Mainline Linux (v7.4-rc7) with Arch Linux ARM on the Samsung Galaxy Tab S4 LTE
 | GPU | Adreno 540 (FD540, Mesa), zap shader, SMMU capped to 2 banks (bank 2 is TrustZone)|
 | CPU scaling | OSM + CPRh (SoMainline series, ported): little 300-1900 MHz, big 300-1133 MHz (capped, 1190 MHz crashes); power profiles (gts4l-power + tuned-ppd: KDE switch, clock caps, board temperature limit) |
 | Wi-Fi | WCN3990 (ath10k_snoc): modem (Samsung firmware) + IPA + diag-router + rmtfs (read-only) + tqftpserv; scans |
-| Not yet | big cluster above 1133 MHz, audio, cameras, sensors; panel high brightness mode |
+| Speakers | 4x TFA9896 (tfa989x, DSP off as stock) on TERT TDM, APR/q6 on the ADSP, UCM profile; no headset/mics yet |
+| Not yet | big cluster above 1133 MHz, cameras, sensors; panel high brightness mode |
 
 ## Layout
 
