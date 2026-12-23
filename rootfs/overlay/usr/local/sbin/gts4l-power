@@ -23,13 +23,22 @@ CLUSTERS = ('policy0', 'policy4')   # little (up to 1.9 GHz) and big (up to 2.36
 # steps (to 29, 2361.6 MHz) only in 'performance' until they are proven at boot load
 BIG_INDEX = '/sys/module/qcom_cpufreq_hw/parameters/big_max_index'
 
-# cap: fixed upper clock per cluster (kHz) / GPU (Hz); skin: board temperature target in C
+# cap: fixed upper clock per cluster (kHz) / GPU (Hz); skin: board temperature target in C;
+# rate: schedutil rate_limit_us (how fast clocks follow load); soft: the big cluster's
+# normal top in balanced, lifted to the real top only under sustained heavy load
 PROFILES = {
-    'powersave':   dict(cap={'policy0': 1555200, 'policy4': 1132800, 'gpu': 414000000}, skin=43.0, bigidx=21),
-    'balanced':    dict(cap={}, skin=47.0, bigidx=21),
-    # Throttle as late as possible: only past 52 C on the board. The SoC limits stay.
-    'performance': dict(cap={}, skin=52.0, bigidx=29),
+    # Comfortable at ~1.5-1.6 GHz, no hurry to ramp up
+    'powersave':   dict(cap={'policy0': 1555200, 'policy4': 1574400, 'gpu': 414000000},
+                        skin=43.0, bigidx=21, rate=10000),
+    # Rev limiter: 2.36 GHz is there, but only when the big cores stay busy
+    'balanced':    dict(cap={}, soft={'policy4': 1958400}, skin=47.0, bigidx=29, rate=2000),
+    # Straight to full clock, but throttle earlier so it does not cook
+    'performance': dict(cap={}, skin=45.0, bigidx=29, rate=500),
 }
+BIG_CPUS = (4, 5, 6, 7)
+SOFT_LIFT = 0.85       # big cluster busy share that counts as "depends on it"
+SOFT_SAMPLES = 2       # consecutive samples (INTERVAL s each) before lifting the soft cap
+SOFT_DROP = 0.50       # below this the soft cap comes back
 DEFAULT = 'balanced'
 MAX_LEVEL = 8          # each level takes one clock step off both clusters, every 2nd off the GPU
 INTERVAL = 2
@@ -81,15 +90,36 @@ def profile():
         return DEFAULT
 
 
-def apply(prof, level):
+def big_busy(prev):
+    """Busy share of the big cores since the last call, and the new counters."""
+    busy = total = 0
+    cur = {}
+    with open('/proc/stat') as f:
+        for line in f:
+            w = line.split()
+            if w[0][3:].isdigit() and int(w[0][3:]) in BIG_CPUS:
+                v = [int(x) for x in w[1:8]]
+                cur[w[0]] = (sum(v), v[3] + v[4])
+    for c, (t, idle) in cur.items():
+        if c in prev:
+            total += t - prev[c][0]
+            busy += (t - prev[c][0]) - (idle - prev[c][1])
+    return (busy / total if total else 0.0), cur
+
+
+def apply(prof, level, lifted=False):
     cfg = PROFILES[prof]
     if os.path.exists(BIG_INDEX):
         wr(BIG_INDEX, cfg['bigidx'])
     for pol in CLUSTERS:
         if not os.path.isdir(CPU + pol):
             continue
+        wr(CPU + pol + '/schedutil/rate_limit_us', cfg['rate'])
         table = freqs(pol)
-        top = at_most(table, cfg['cap'].get(pol, table[-1]))
+        cap = cfg['cap'].get(pol, table[-1])
+        if not lifted:
+            cap = min(cap, cfg.get('soft', {}).get(pol, cap))
+        top = at_most(table, cap)
         i = max(table.index(top) - level, len(table) // 2)    # never below half the steps
         wr(CPU + pol + '/scaling_max_freq', table[i])
     if GPU:
@@ -101,8 +131,15 @@ def apply(prof, level):
 
 def run():
     level, cool_since, last = 0, None, None
+    lifted, hot, stat = False, 0, {}
     while True:
         p = profile()
+        load, stat = big_busy(stat)
+        hot = hot + 1 if load >= SOFT_LIFT else 0
+        if hot >= SOFT_SAMPLES:
+            lifted = True
+        elif load < SOFT_DROP:
+            lifted = False
         skin = board_temp()
         target = PROFILES[p]['skin']
         if skin is None:
@@ -115,11 +152,12 @@ def run():
             if time.monotonic() - cool_since >= UP_DELAY:
                 level -= 1
                 cool_since = None
-        if (p, level) != last:
-            apply(p, level)
-            print('profile %s, board %s C (target %.0f), throttle level %d'
-                  % (p, '%.1f' % skin if skin is not None else '?', target, level), flush=True)
-            last = (p, level)
+        if (p, level, lifted) != last:
+            apply(p, level, lifted)
+            print('profile %s, board %s C (target %.0f), throttle level %d%s'
+                  % (p, '%.1f' % skin if skin is not None else '?', target, level,
+                     ', soft cap lifted' if lifted and 'soft' in PROFILES[p] else ''), flush=True)
+            last = (p, level, lifted)
         time.sleep(INTERVAL)
 
 
