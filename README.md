@@ -9,7 +9,7 @@ Mainline Linux (v7.4-rc7) with Arch Linux ARM on the Samsung Galaxy Tab S4 LTE
 | Part | State |
 |---|---|
 | Boot | S-Boot → uniLoader → Linux (direct S-Boot load is misaligned and crashes) |
-| Display | Bootloader framebuffer through simpledrm, 2560x1600; KDE Plasma (Wayland, software rendering) |
+| Display | Native: msm DPU + dual DSI + ANA38401 panel driver, 2560x1600 command mode, 60 Hz, factory-calibrated gamma, brightness; KDE Plasma on the GPU |
 | UFS storage | works |
 | USB | peripheral: serial + NCM network; MUIC and PTN36502 redriver set up in stage 1 |
 | Keys | power, volume up/down; Power+VolUp+VolDown (release) reboots to recovery |
@@ -17,7 +17,8 @@ Mainline Linux (v7.4-rc7) with Arch Linux ARM on the Samsung Galaxy Tab S4 LTE
 | S Pen | Wacom W9019 |
 | Battery | S2MU004 fuel gauge |
 | GPU | Adreno 540 (FD540, Mesa), zap shader, SMMU capped to 2 banks (bank 2 is TrustZone)|
-| Not yet | native display (panel driver WIP: DPU sends frames, panel not prepared), Wi-Fi, audio, cameras, sensors |
+| CPU scaling | OSM + CPRh (SoMainline series, ported): little 300-1900 MHz, big 300-1133 MHz (capped, 1190 MHz crashes); power profiles (gts4l-power + tuned-ppd: KDE switch, clock caps, board temperature limit) |
+| Not yet | big cluster above 1133 MHz, Wi-Fi, audio, cameras, sensors; panel high brightness mode |
 
 ## Layout
 
@@ -39,6 +40,10 @@ page size 4096. After flashing `boot` from TWRP, clear byte 0 of `param`
 
 - S-Boot loads the kernel at a non-2 MB-aligned address: the first IRQ then
   reports a kernel stack overflow. uniLoader copies it to an aligned address.
+- The ANA38401 TCON clocks off the DSI clock lane: reset the panel with the lanes in LP-11 and force the
+  HS clock only after (Samsung's dsi-lp11-init + tcon-clk-on-support). TE comes from GPIO 12 (mdp_vsync_e).
+- mmcc-msm8998 lacked the byte interface dividers, which ran the DSI link at half rate.
+- Gamma: default 0x83 values plus the panel's MTP offsets (Samsung smart dimming at 360 cd).
 - Loading mmcc collapses the MDSS GDSC (power domain sync_state, no consumer): the
   framebuffer node now holds the MDSS/SMMU GDSCs and bus clocks.
 - RAM is wiped by S-Boot, so pstore does not survive. Stage 1 can log raw to userdata.

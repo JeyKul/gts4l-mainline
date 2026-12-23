@@ -1,0 +1,104 @@
+From ce217cddcfc5bd495d6ebd50aa4e148376d3ab95 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:14:33 +0100
+Subject: [PATCH 28/28] cpufreq: qcom-hw: msm8998 OSM works on gts4l (big
+ cluster capped)
+
+- Don't write SEQ_MEM_ACC_LVAL: Samsung's TZ owns it, stock never writes
+  it, and writing it froze the SoC on OSM enable
+- osm_domains (bring-up) and big_max_index parameters; the big cluster
+  dies entering mem-acc level 2 (1190.4 MHz), so it defaults to index 11
+  (1132.8 MHz, the bootloader clock) until that is understood
+- OSM bring-up steps as pr_debug
+
+Little cluster scales 300-1900.8 MHz, big 300-1132.8 MHz.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfjy1LCuEQuA83dqY9g
+---
+ drivers/cpufreq/qcom-cpufreq-hw.c | 34 +++++++++++++++++++++++++++----
+ 1 file changed, 30 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
+index 6a5084205ae1..6712e784b6eb 100644
+--- a/drivers/cpufreq/qcom-cpufreq-hw.c
++++ b/drivers/cpufreq/qcom-cpufreq-hw.c
+@@ -25,8 +25,12 @@
+ #include <linux/platform_device.h>
+ #include <linux/pm_domain.h>
+ 
+-/* Bring-up: log a step and give the log time to leave the box before the next one */
+-#define OSM_STEP(fmt, ...) do { pr_info("osm: " fmt "\n", ##__VA_ARGS__); msleep(300); } while (0)
++static unsigned int osm_domains = 3;
++module_param(osm_domains, uint, 0444);
++MODULE_PARM_DESC(osm_domains, "Bring-up: mask of frequency domains to set up (1 little, 2 big)");
++
++/* OSM bring-up steps (pr_debug) */
++#define OSM_STEP(fmt, ...) pr_debug("osm: " fmt "\n", ##__VA_ARGS__)
+ #include <linux/pm_opp.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+@@ -375,6 +379,21 @@ static int qcom_cpufreq_update_opp(struct device *cpu_dev,
+  *
+  * Returns: Always zero
+  */
++/*
++ * The big cluster dies entering mem-acc level 2 (1190.4 MHz, index 12): until that
++ * is understood, keep it at or below the bootloader clock (1132.8 MHz, index 11).
++ */
++static int big_max_index = 11;
++module_param(big_max_index, int, 0644);
++MODULE_PARM_DESC(big_max_index, "Bring-up: highest LUT index for the big cluster (-1: no cap)");
++
++static unsigned int qcom_cpufreq_hw_cap(struct qcom_cpufreq_data *data, unsigned int index)
++{
++	if (data == &qcom_cpufreq.data[1] && big_max_index >= 0)
++		return min_t(unsigned int, index, big_max_index);
++	return index;
++}
++
+ static int qcom_cpufreq_hw_target_index(struct cpufreq_policy *policy,
+ 					unsigned int index)
+ {
+@@ -383,6 +402,7 @@ static int qcom_cpufreq_hw_target_index(struct cpufreq_policy *policy,
+ 	unsigned long freq = policy->freq_table[index].frequency;
+ 	unsigned int i;
+ 
++	index = qcom_cpufreq_hw_cap(data, index);
+ 	writel_relaxed(index, data->base + soc_data->reg_perf_state);
+ 
+ 	if (data->per_core_dcvs)
+@@ -461,7 +481,7 @@ static unsigned int qcom_cpufreq_hw_fast_switch(struct cpufreq_policy *policy,
+ 	unsigned int index;
+ 	unsigned int i;
+ 
+-	index = policy->cached_resolved_idx;
++	index = qcom_cpufreq_hw_cap(data, policy->cached_resolved_idx);
+ 	writel_relaxed(index, data->base + soc_data->reg_perf_state);
+ 
+ 	if (data->per_core_dcvs)
+@@ -997,7 +1017,11 @@ static int qcom_cpufreq_hw_write_lut(struct device *cpu_dev,
+ 	 * voltage level 3 to the right sequencer register
+ 	 */
+ 	acc_lval = FIELD_GET(LUT_L_VAL, hw_tbl[acc_val[3]].freq_lut_val);
+-	ret = qcom_scm_io_writel(SEQUENCER_REG(seq_addr, SEQ_MEM_ACC_LVAL), acc_lval);
++	/* Samsung's TZ owns this one: stock never writes it (bring-up test) */
++	OSM_STEP("skipping SEQ_MEM_ACC_LVAL (%u)", acc_lval);
++	ret = 0;
++	if (0)
++		ret = qcom_scm_io_writel(SEQUENCER_REG(seq_addr, SEQ_MEM_ACC_LVAL), acc_lval);
+ 	if (ret) {
+ 		dev_dbg(cpu_dev, "Cannot send memacc l_val\n");
+ 		return ret;
+@@ -1635,6 +1659,8 @@ static int qcom_cpufreq_hw_cpu_init(struct cpufreq_policy *policy)
+ 
+ 	index = args.args[0];
+ 	of_node_put(args.np);
++	if (!(osm_domains & BIT(index)))
++		return -ENODEV;
+ 	data = &qcom_cpufreq.data[index];
+ 	policy->driver_data = data;
+ 
+-- 
+2.56.1
+

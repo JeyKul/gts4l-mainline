@@ -1,0 +1,161 @@
+From 045c70404e42ada3602ad8fe67ff21bfbca9e30e Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 23:48:53 +0100
+Subject: [PATCH 09/28] gts4l: ana38401: MTP read and max-brightness gamma
+ (opt-in, colours still wrong)
+
+Reads the 33 MTP bytes the way Samsung's smart dimming does (B0 offset,
+then D8) and builds the 360 cd gamma as gamma_cell_determine_max() does.
+The result is not right yet (picture disappears), so use_mtp defaults to
+off and the uncalibrated default gamma stays in use.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../gpu/drm/panel/panel-samsung-ana38401.c    | 103 +++++++++++++++++-
+ 1 file changed, 102 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-samsung-ana38401.c b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+index 4aeb186fe0f2..96a6ca2b0039 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-ana38401.c
++++ b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+@@ -42,6 +42,10 @@ static bool skip_reset;
+ module_param(skip_reset, bool, 0644);
+ MODULE_PARM_DESC(skip_reset, "Do not pulse reset in prepare (debug)");
+ 
++static bool use_mtp;
++module_param(use_mtp, bool, 0644);
++MODULE_PARM_DESC(use_mtp, "Calibrate gamma from the panel's MTP (WIP, wrong colours)");
++
+ static bool stock_lp11 = true;
+ module_param(stock_lp11, bool, 0644);
+ MODULE_PARM_DESC(stock_lp11, "Reset with the lanes in LP-11, start the HS clock after (stock)");
+@@ -64,6 +68,9 @@ struct ana38401 {
+ 	struct gpio_desc *reset_gpio;
+ 	struct gpio_desc *tcon_gpio;
+ 	void __iomem *lane_ctrl[2];
++	/* 0x83 payload calibrated from the panel's MTP, once read */
++	u8 gamma[33];
++	bool gamma_valid;
+ };
+ 
+ static inline struct ana38401 *to_ana38401(struct drm_panel *panel)
+@@ -146,6 +153,89 @@ static int ana38401_send(struct ana38401 *ctx, u8 type, const u8 *buf, size_t le
+ 	return 0;
+ }
+ 
++/*
++ * Gamma for the maximum brightness (360 cd), as Samsung's smart dimming
++ * gamma_cell_determine_max(): the default 0x83 values plus the panel's own
++ * offsets. The MTP bytes come in 0x83 payload order per colour (V11, V23, V35,
++ * V51, V87, V151, V203, V255[7:0], V3, V255 sign, VT), offsets in
++ * sign-magnitude.
++ */
++static void ana38401_gamma_from_mtp(const u8 *mtp, u8 *gamma)
++{
++	static const int point[] = { 0, 1, 2, 3, 4, 5, 6, 8 };
++	int c, i;
++
++	for (c = 0; c < 3; c++) {
++		const u8 *m = mtp + c * 11;
++		u8 *g = gamma + c * 11;
++		int v255;
++
++		for (i = 0; i < ARRAY_SIZE(point); i++) {
++			u8 o = m[point[i]];
++
++			g[point[i]] = 128 + ((o & 0x80) ? -(o & 0x7f) : o);
++		}
++		v255 = 256 + (m[9] ? -m[7] : m[7]);
++		g[7] = v255 & 0xff;
++		g[9] = v255 >= 256 ? 0x80 : 0;
++		g[10] = 0;
++	}
++}
++
++/* Samsung's smart_dimming_mtp_rx_cmds: B0 <offset>, then read D8 */
++static int ana38401_read_mtp(struct ana38401 *ctx, u8 *mtp)
++{
++	static const u8 chunk[][2] = { { 0x5a, 8 }, { 0x62, 8 }, { 0x6a, 8 }, { 0x72, 8 }, { 0x7a, 1 } };
++	struct mipi_dsi_device *dsi = ctx->dsi[0];
++	int i, ret = 0, pos = 0;
++
++	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
++	for (i = 0; i < ARRAY_SIZE(chunk) && ret >= 0; i++) {
++		u8 n = chunk[i][1];
++
++		ret = ana38401_send(ctx, MIPI_DSI_DCS_SHORT_WRITE_PARAM, (u8[]){ 0xb0, chunk[i][0] }, 2);
++		if (ret < 0)
++			break;
++		ret = mipi_dsi_set_maximum_return_packet_size(dsi, n);
++		if (ret < 0)
++			break;
++		ret = mipi_dsi_generic_read(dsi, (u8[]){ 0xd8, n }, 2, mtp + pos, n);
++		if (ret >= 0 && ret != n)
++			ret = -EIO;
++		pos += n;
++	}
++	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++
++	return ret < 0 ? ret : 0;
++}
++
++static int ana38401_load_gamma(struct ana38401 *ctx)
++{
++	u8 mtp[33], cmd[34];
++	int ret;
++
++	ret = ana38401_read_mtp(ctx, mtp);
++	if (ret) {
++		dev_err(&ctx->dsi[0]->dev, "MTP read failed: %d\n", ret);
++		return ret;
++	}
++	ana38401_gamma_from_mtp(mtp, ctx->gamma);
++	ctx->gamma_valid = true;
++	dev_info(&ctx->dsi[0]->dev, "MTP   %*ph\n", 33, mtp);
++	dev_info(&ctx->dsi[0]->dev, "gamma %*ph\n", 33, ctx->gamma);
++
++	/* samsung,gamma_tx_cmds: 83 <gamma>, then B0 35 / B2 01 to apply it */
++	cmd[0] = 0x83;
++	memcpy(cmd + 1, ctx->gamma, sizeof(ctx->gamma));
++	ret = ana38401_send(ctx, MIPI_DSI_DCS_LONG_WRITE, cmd, sizeof(cmd));
++	if (!ret)
++		ret = ana38401_send(ctx, MIPI_DSI_DCS_SHORT_WRITE_PARAM, (u8[]){ 0xb0, 0x35 }, 2);
++	if (!ret)
++		ret = ana38401_send(ctx, MIPI_DSI_DCS_LONG_WRITE, (u8[]){ 0xb2, 0x01 }, 2);
++
++	return ret;
++}
++
+ static int ana38401_on(struct ana38401 *ctx)
+ {
+ 	const u8 *p = ana38401_on_cmds;
+@@ -158,7 +248,15 @@ static int ana38401_on(struct ana38401 *ctx)
+ 	}
+ 
+ 	while (!ret && p < ana38401_on_cmds + sizeof(ana38401_on_cmds)) {
+-		ret = ana38401_send(ctx, p[0], p + 3, p[2]);
++		if (p[3] == 0x83 && ctx->gamma_valid && use_mtp) {
++			/* Stock patches the calibrated gamma into the on-command */
++			u8 cmd[34] = { 0x83 };
++
++			memcpy(cmd + 1, ctx->gamma, sizeof(ctx->gamma));
++			ret = ana38401_send(ctx, p[0], cmd, sizeof(cmd));
++		} else {
++			ret = ana38401_send(ctx, p[0], p + 3, p[2]);
++		}
+ 		if (p[1])
+ 			msleep(p[1]);
+ 		p += 3 + p[2];
+@@ -178,6 +276,9 @@ static int ana38401_on(struct ana38401 *ctx)
+ 		dev_info(&ctx->dsi[0]->dev, "power mode %02x (%d)\n", pm, err);
+ 	}
+ 
++	if (!ret && !ctx->gamma_valid && use_mtp)
++		ana38401_load_gamma(ctx);
++
+ 	dev_info(&ctx->dsi[0]->dev, "panel on: %d (sleep_out %d cmd_lp %d both_links %d skip_reset %d)\n",
+ 		 ret, sleep_out, cmd_lp, both_links, skip_reset);
+ 
+-- 
+2.56.1
+

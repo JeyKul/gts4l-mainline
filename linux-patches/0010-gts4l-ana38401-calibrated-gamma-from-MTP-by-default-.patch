@@ -1,0 +1,94 @@
+From 15b145c8a5cf91c53a85c54095340c34f5ddcadd Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 23:58:59 +0100
+Subject: [PATCH 10/28] gts4l: ana38401: calibrated gamma from MTP by default,
+ live DCS debug param
+
+The 360 cd gamma from the panel's MTP (Samsung's gamma_cell_determine_max)
+is correct: confirmed on the panel. The earlier blank screen was KDE
+dimming the backlight, not the gamma. Add a write-only 'dcs' parameter to
+send commands to the running panel for testing.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfjy1LCuEQuA83dqY9g
+---
+ .../gpu/drm/panel/panel-samsung-ana38401.c    | 41 ++++++++++++++++++-
+ 1 file changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-samsung-ana38401.c b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+index 96a6ca2b0039..4d40db4712d0 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-ana38401.c
++++ b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+@@ -42,9 +42,9 @@ static bool skip_reset;
+ module_param(skip_reset, bool, 0644);
+ MODULE_PARM_DESC(skip_reset, "Do not pulse reset in prepare (debug)");
+ 
+-static bool use_mtp;
++static bool use_mtp = true;
+ module_param(use_mtp, bool, 0644);
+-MODULE_PARM_DESC(use_mtp, "Calibrate gamma from the panel's MTP (WIP, wrong colours)");
++MODULE_PARM_DESC(use_mtp, "Calibrate gamma from the panel's MTP, as stock");
+ 
+ static bool stock_lp11 = true;
+ module_param(stock_lp11, bool, 0644);
+@@ -297,6 +297,41 @@ static void ana38401_clk_hs(struct ana38401 *ctx, bool on)
+ 	}
+ }
+ 
++/*
++ * Debug: send one command to the running panel. Write "<data type> <bytes>"
++ * in hex, e.g. "39 83 80 ..." or "15 b0 35".
++ */
++static struct ana38401 *ana38401_dbg;
++
++static int ana38401_dcs_set(const char *val, const struct kernel_param *kp)
++{
++	u8 buf[64];
++	unsigned int type, b;
++	int n = 0, len, ret;
++
++	if (!ana38401_dbg || !ana38401_dbg->panel.prepared)
++		return -ENODEV;
++	if (sscanf(val, "%x%n", &type, &len) != 1)
++		return -EINVAL;
++	val += len;
++	while (n < sizeof(buf) && sscanf(val, "%x%n", &b, &len) == 1) {
++		buf[n++] = b;
++		val += len;
++	}
++	if (!n)
++		return -EINVAL;
++
++	ret = ana38401_send(ana38401_dbg, type, buf, n);
++	dev_info(&ana38401_dbg->dsi[0]->dev, "dcs %02x %*ph: %d\n", type, n, buf, ret);
++	return ret;
++}
++
++static const struct kernel_param_ops ana38401_dcs_ops = {
++	.set = ana38401_dcs_set,
++};
++module_param_cb(dcs, &ana38401_dcs_ops, NULL, 0200);
++MODULE_PARM_DESC(dcs, "Send a command to the panel (debug): <type> <bytes>");
++
+ static int ana38401_prepare(struct drm_panel *panel)
+ {
+ 	struct ana38401 *ctx = to_ana38401(panel);
+@@ -477,6 +512,7 @@ static int ana38401_probe(struct mipi_dsi_device *dsi)
+ 		return dev_err_probe(dev, PTR_ERR(ctx->panel.backlight),
+ 				     "failed to create backlight\n");
+ 
++	ana38401_dbg = ctx;
+ 	drm_panel_add(&ctx->panel);
+ 
+ 	for (i = 0; i < 2; i++) {
+@@ -502,6 +538,7 @@ static void ana38401_remove(struct mipi_dsi_device *dsi)
+ {
+ 	struct ana38401 *ctx = mipi_dsi_get_drvdata(dsi);
+ 
++	ana38401_dbg = NULL;
+ 	drm_panel_remove(&ctx->panel);
+ }
+ 
+-- 
+2.56.1
+

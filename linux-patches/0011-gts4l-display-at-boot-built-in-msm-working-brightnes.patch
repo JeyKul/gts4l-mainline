@@ -1,0 +1,157 @@
+From 062ba121283f1259690b500006e0e6b713292b5e Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:05:29 +0100
+Subject: [PATCH 11/28] gts4l: display at boot: built-in msm, working
+ brightness, cmd mode race fix
+
+- ana38401: backlight uses Samsung's AID encoding (90 <hi> 00 <lo>) and
+  latches it with B0 35 / B2 01; lane control addresses from the DT
+- msm/dsi: don't let a DCS transfer's CTRL restore switch the operating
+  mode off when it raced with msm_dsi_host_enable()
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfjy1LCuEQuA83dqY9g
+---
+ drivers/gpu/drm/msm/dsi/dsi_host.c            | 12 ++++-
+ .../gpu/drm/panel/panel-samsung-ana38401.c    | 51 ++++++++++++-------
+ 2 files changed, 45 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
+index 78f0fd259421..e686dfc52200 100644
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -2204,9 +2204,19 @@ void msm_dsi_host_xfer_restore(struct mipi_dsi_host *host,
+ {
+ 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+ 	const struct msm_dsi_cfg_handler *cfg_hnd = msm_host->cfg_hnd;
++	u32 ctrl = msm_host->dma_cmd_ctrl_restore;
++
++	/*
++	 * A transfer that raced with msm_dsi_host_enable() saved CTRL before the
++	 * host enabled its operating mode; restoring that would switch the mode
++	 * off again (seen as a stalled command mode link, CTRL 0x1f1).
++	 */
++	if (msm_host->enabled)
++		ctrl |= DSI_CTRL_ENABLE | ((msm_host->mode_flags & MIPI_DSI_MODE_VIDEO) ?
++					   DSI_CTRL_VID_MODE_EN : DSI_CTRL_CMD_MODE_EN);
+ 
+ 	dsi_intr_ctrl(msm_host, DSI_IRQ_MASK_CMD_DMA_DONE, 0);
+-	dsi_write(msm_host, REG_DSI_CTRL, msm_host->dma_cmd_ctrl_restore);
++	dsi_write(msm_host, REG_DSI_CTRL, ctrl);
+ 
+ 	if (!(msg->flags & MIPI_DSI_MSG_USE_LPM))
+ 		dsi_set_tx_power_mode(1, msm_host);
+diff --git a/drivers/gpu/drm/panel/panel-samsung-ana38401.c b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+index 4d40db4712d0..c3ed2ddfb51b 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-ana38401.c
++++ b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+@@ -11,6 +11,7 @@
+ #include <linux/io.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/of_address.h>
+ #include <linux/of_graph.h>
+ #include <linux/regulator/consumer.h>
+ 
+@@ -51,11 +52,11 @@ module_param(stock_lp11, bool, 0644);
+ MODULE_PARM_DESC(stock_lp11, "Reset with the lanes in LP-11, start the HS clock after (stock)");
+ 
+ /*
+- * DSI_LANE_CTRL of both links. Samsung's mdss drives it for this panel
+- * (samsung,dsi-lp11-init and samsung,tcon-clk-on-support); the msm DSI host
+- * has no API for it, so the panel does it here.
++ * DSI_LANE_CTRL of both links (6G controller: 0xa8 + 4). Samsung's mdss drives
++ * it for this panel (samsung,dsi-lp11-init and samsung,tcon-clk-on-support);
++ * the msm DSI host has no API for it, so the panel does it here.
+  */
+-static const phys_addr_t ana38401_lane_ctrl[2] = { 0x0c9940ac, 0x0c9960ac };
++#define ANA38401_LANE_CTRL	0xac
+ #define ANA38401_LANES_STOP	(0x1f << 16)
+ #define ANA38401_CLK_HS_FORCE	BIT(28)
+ 
+@@ -428,23 +429,33 @@ static const struct drm_panel_funcs ana38401_panel_funcs = {
+ 
+ static int ana38401_bl_update_status(struct backlight_device *bl)
+ {
+-	struct mipi_dsi_device *dsi = bl_get_data(bl);
++	struct ana38401 *ctx = bl_get_data(bl);
+ 	unsigned int level = backlight_get_brightness(bl);
+ 	unsigned int aid = ANA38401_AID_DIM - min(level, ANA38401_MAX_LEVEL);
+ 	int ret;
+ 
+-	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+-	ret = mipi_dsi_dcs_write_buffer(dsi, (u8[]){ 0x90, 0x00, aid >> 8, aid & 0xff }, 4);
++	if (!ctx->panel.prepared)
++		return 0;
+ 
+-	return ret < 0 ? ret : 0;
++	/* samsung,aid_subdivision_tx_cmds: 90 <aid[8]> 00 <aid[7:0]>, then latch */
++	ret = ana38401_send(ctx, MIPI_DSI_DCS_LONG_WRITE,
++			    (u8[]){ 0x90, aid >> 8, 0x00, aid & 0xff }, 4);
++	if (!ret)
++		ret = ana38401_send(ctx, MIPI_DSI_DCS_SHORT_WRITE_PARAM, (u8[]){ 0xb0, 0x35 }, 2);
++	if (!ret)
++		ret = ana38401_send(ctx, MIPI_DSI_DCS_LONG_WRITE, (u8[]){ 0xb2, 0x01 }, 2);
++
++	return ret;
+ }
+ 
+ static const struct backlight_ops ana38401_bl_ops = {
+ 	.update_status = ana38401_bl_update_status,
+ };
+ 
+-static struct backlight_device *ana38401_create_backlight(struct mipi_dsi_device *dsi)
++static struct backlight_device *ana38401_create_backlight(struct ana38401 *ctx)
+ {
++	struct mipi_dsi_device *dsi = ctx->dsi[0];
++
+ 	const struct backlight_properties props = {
+ 		.type = BACKLIGHT_RAW,
+ 		.brightness = ANA38401_MAX_LEVEL,
+@@ -452,7 +463,7 @@ static struct backlight_device *ana38401_create_backlight(struct mipi_dsi_device
+ 	};
+ 
+ 	return devm_backlight_device_register(&dsi->dev, dev_name(&dsi->dev),
+-					      &dsi->dev, dsi, &ana38401_bl_ops,
++					      &dsi->dev, ctx, &ana38401_bl_ops,
+ 					      &props);
+ }
+ 
+@@ -493,6 +504,18 @@ static int ana38401_probe(struct mipi_dsi_device *dsi)
+ 	if (!dsi1_host)
+ 		return dev_err_probe(dev, -EPROBE_DEFER, "second DSI host not ready\n");
+ 
++	for (i = 0; i < 2; i++) {
++		struct device_node *np = (i ? dsi1_host : dsi->host)->dev->of_node;
++		struct resource res;
++
++		ret = of_address_to_resource(np, 0, &res);
++		if (ret)
++			return dev_err_probe(dev, ret, "no registers for DSI%d\n", i);
++		ctx->lane_ctrl[i] = devm_ioremap(dev, res.start + ANA38401_LANE_CTRL, 4);
++		if (!ctx->lane_ctrl[i])
++			return -ENOMEM;
++	}
++
+ 	ctx->dsi[1] = devm_mipi_dsi_device_register_full(dev, dsi1_host, &info);
+ 	if (IS_ERR(ctx->dsi[1]))
+ 		return dev_err_probe(dev, PTR_ERR(ctx->dsi[1]), "cannot register second DSI device\n");
+@@ -500,14 +523,8 @@ static int ana38401_probe(struct mipi_dsi_device *dsi)
+ 	ctx->dsi[0] = dsi;
+ 	mipi_dsi_set_drvdata(dsi, ctx);
+ 
+-	for (i = 0; i < 2; i++) {
+-		ctx->lane_ctrl[i] = devm_ioremap(dev, ana38401_lane_ctrl[i], 4);
+-		if (!ctx->lane_ctrl[i])
+-			return -ENOMEM;
+-	}
+-
+ 	ctx->panel.prepare_prev_first = true;
+-	ctx->panel.backlight = ana38401_create_backlight(dsi);
++	ctx->panel.backlight = ana38401_create_backlight(ctx);
+ 	if (IS_ERR(ctx->panel.backlight))
+ 		return dev_err_probe(dev, PTR_ERR(ctx->panel.backlight),
+ 				     "failed to create backlight\n");
+-- 
+2.56.1
+

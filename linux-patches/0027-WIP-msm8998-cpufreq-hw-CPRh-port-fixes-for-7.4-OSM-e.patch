@@ -1,0 +1,188 @@
+From 85a1b973325631627935e5815624cffc7ea60740 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 00:55:52 +0100
+Subject: [PATCH 27/28] WIP: msm8998 cpufreq-hw/CPRh port fixes for 7.4 (OSM
+ enable still freezes)
+
+- qcom-cpufreq-hw: devm_pm_domain_attach_list, OPP lookups through the
+  power domain's virtual device, APM threshold corner in SEQ_REG1 as stock,
+  step logging around the OSM bring-up
+- genpd: don't try to set a required device when the provider's attach
+  callback already populated the shared OPP table (CPRh does)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfjy1LCuEQuA83dqY9g
+---
+ drivers/cpufreq/qcom-cpufreq-hw.c | 48 +++++++++++++++++++++++++------
+ drivers/pmdomain/core.c           | 10 +++++++
+ 2 files changed, 50 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
+index 5ef3447667f5..6a5084205ae1 100644
+--- a/drivers/cpufreq/qcom-cpufreq-hw.c
++++ b/drivers/cpufreq/qcom-cpufreq-hw.c
+@@ -24,6 +24,9 @@
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_domain.h>
++
++/* Bring-up: log a step and give the log time to leave the box before the next one */
++#define OSM_STEP(fmt, ...) do { pr_info("osm: " fmt "\n", ##__VA_ARGS__); msleep(300); } while (0)
+ #include <linux/pm_opp.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+@@ -295,7 +298,7 @@ static struct {
+ 	const struct qcom_cpufreq_soc_data *soc_data;
+ } qcom_cpufreq;
+ 
+-static const char *cprh_genpd_names[] = { "perf", NULL };
++static const char *cprh_genpd_names[] = { "perf" };
+ static unsigned long cpu_hw_rate, xo_rate;
+ static bool icc_scaling_enabled;
+ 
+@@ -516,7 +519,13 @@ static int qcom_cpufreq_gen_params(struct device *cpu_dev,
+ 				   int *apm_vc, int *acc_vc, int cpu_count,
+ 				   u8 *num_entries)
+ {
+-	struct device **genpd_cpr_vdev;
++	struct dev_pm_domain_attach_data attach_data = {
++		.pd_names = cprh_genpd_names,
++		.num_pd_names = ARRAY_SIZE(cprh_genpd_names),
++		.pd_flags = PD_FLAG_DEV_LINK_ON,
++	};
++	struct dev_pm_domain_list *pd_list;
++	struct device **genpd_cpr_vdev, *opp_dev;
+ 	struct platform_device *pdev = cpufreq_get_driver_data();
+ 	const struct qcom_cpufreq_soc_data *soc_data = qcom_cpufreq.soc_data;
+ 	struct device *dev = &pdev->dev;
+@@ -525,9 +534,11 @@ static int qcom_cpufreq_gen_params(struct device *cpu_dev,
+ 	unsigned long rate;
+ 	int apm_uV, acc_uV, i, gpd_opp_cnt, ret = 0;
+ 
+-	ret = devm_pm_opp_attach_genpd(cpu_dev, cprh_genpd_names, &genpd_cpr_vdev);
+-	if (ret)
+-		return dev_err_probe(dev, ret, "Could not attach to pm_domain: %d\n", ret);
++	ret = devm_pm_domain_attach_list(cpu_dev, &attach_data, &pd_list);
++	if (ret <= 0)
++		return dev_err_probe(dev, ret ?: -ENODEV, "Could not attach to pm_domain\n");
++	genpd_cpr_vdev = pd_list->pd_devs;
++	ret = 0;
+ 
+ 	if (IS_ERR_OR_NULL(*genpd_cpr_vdev))
+ 		return dev_err_probe(dev, -EINVAL, "Got a NULL genpd vdev");
+@@ -541,8 +552,14 @@ static int qcom_cpufreq_gen_params(struct device *cpu_dev,
+ 	if (!cpr_data)
+ 		return dev_err_probe(dev, -ENODATA, "Cannot get CPR data\n");
+ 
++	/*
++	 * The CPRh driver installed the (shared) CPU OPP table through the
++	 * power domain's virtual device: look the OPPs up through it.
++	 */
++	opp_dev = *genpd_cpr_vdev;
++
+ 	/* Get the count of available OPPs coming from the power domain */
+-	gpd_opp_cnt = dev_pm_opp_get_opp_count(cpu_dev);
++	gpd_opp_cnt = dev_pm_opp_get_opp_count(opp_dev);
+ 	if (gpd_opp_cnt < 2) {
+ 		ret = gpd_opp_cnt > 0 ? -EINVAL : gpd_opp_cnt;
+ 		return dev_err_probe(dev, ret, "Got invalid number of OPPs\n");
+@@ -589,7 +606,7 @@ static int qcom_cpufreq_gen_params(struct device *cpu_dev,
+ 		 * defined frequency, so we quit the loop gracefully without
+ 		 * signaling any error, as this is the expected behavior.
+ 		 */
+-		genpd_opp = dev_pm_opp_find_freq_ceil(cpu_dev, &rate);
++		genpd_opp = dev_pm_opp_find_freq_ceil(opp_dev, &rate);
+ 		if (IS_ERR(genpd_opp))
+ 			break;
+ 
+@@ -867,6 +884,7 @@ static int qcom_cpufreq_hw_write_lut(struct device *cpu_dev,
+ 
+ 	seq_addr = osm_rsrc->start + sregs->reg_osm_sequencer;
+ 
++	OSM_STEP("gen params");
+ 	ret = qcom_cpufreq_gen_params(cpu_dev, ddata, &hw_tbl, &apm_vc,
+ 				      &acc_vc, cpu_count, &num_entries);
+ 	if (ret)
+@@ -878,6 +896,7 @@ static int qcom_cpufreq_hw_write_lut(struct device *cpu_dev,
+ 		return -EINVAL;
+ 	}
+ 
++	OSM_STEP("%u entries, apm vc %d acc vc %d: writing LUT", num_entries, apm_vc, acc_vc);
+ 	for (i = 0; i < LUT_MAX_ENTRIES; i++) {
+ 		struct qcom_cpufreq_hw_params *entry;
+ 		int pos = i * sdata->lut_row_size;
+@@ -938,7 +957,9 @@ static int qcom_cpufreq_hw_write_lut(struct device *cpu_dev,
+ 	 */
+ 	if (acc_vc > 0 && acc_vc != U8_MAX) {
+ 		sreg = SEQUENCER_REG(seq_addr, SEQ_MEM_ACC_CROSSOVER_VC);
++		OSM_STEP("first SCM sequencer write");
+ 		ret = qcom_scm_io_writel(sreg, num_entries + 1);
++		OSM_STEP("SCM write: %d", ret);
+ 		if (ret)
+ 			return ret;
+ 
+@@ -995,7 +1016,13 @@ static int qcom_cpufreq_hw_write_lut(struct device *cpu_dev,
+ 	 * is always appended to the table (so, at the end of it, right after
+ 	 * the cluster dvfs entries).
+ 	 */
+-	writel(num_entries, ddata->base + sregs->reg_seq1);
++	/*
++	 * SEQ_REG1 holds the APM threshold corner, as Samsung's/Qualcomm's
++	 * msm8998 driver programs it (the crossover corner goes to the
++	 * sequencer only): with the crossover here the sequencer never moves
++	 * the arrays to MX on the way down and the CPUs die on OSM enable.
++	 */
++	writel(apm_vc, ddata->base + sregs->reg_seq1);
+ 	ret = qcom_scm_io_writel(SEQUENCER_REG(seq_addr, SEQ_APM_CROSSOVER_VC), num_entries);
+ 	if (ret)
+ 		return ret;
+@@ -1476,7 +1503,9 @@ static int qcom_cpufreq_hw_osm_setup(struct device *cpu_dev,
+ 	u32 val;
+ 	int ret;
+ 
++	OSM_STEP("setup domain %d, %d cpus", index, cpu_count);
+ 	ret = qcom_cpufreq_hw_write_lut(cpu_dev, policy, cpu_count, index);
++	OSM_STEP("LUT written");
+ 	if (ret)
+ 		return dev_err_probe(cpu_dev, ret, "Couldn't write LUT to hardware\n");
+ 
+@@ -1562,12 +1591,15 @@ static int qcom_cpufreq_hw_osm_setup(struct device *cpu_dev,
+ 	writel(val, drv_data->base + setup_regs->reg_pll_override);
+ 
+ 	/* Initialize the Adaptive Clock Distribution */
++	OSM_STEP("regs set, ACD init");
+ 	ret = qcom_cpufreq_hw_acd_init(cpu_dev, policy, index);
++	OSM_STEP("ACD done, enabling OSM");
+ 	if (ret)
+ 		return ret;
+ 
+ 	/* We're ready: enable the OSM and give it time to boot (5uS) */
+ 	writel(1, drv_data->base + qcom_cpufreq.soc_data->reg_enable);
++	OSM_STEP("OSM enabled");
+ 	udelay(OSM_BOOT_TIME_US);
+ 
+ 	return 0;
+diff --git a/drivers/pmdomain/core.c b/drivers/pmdomain/core.c
+index 2f6963fa3cba..582fc3b89103 100644
+--- a/drivers/pmdomain/core.c
++++ b/drivers/pmdomain/core.c
+@@ -3452,6 +3452,16 @@ static int genpd_set_required_opp_dev(struct device *dev,
+ 	if (!dev_pm_opp_of_has_required_opp(base_dev))
+ 		return 0;
+ 
++	/*
++	 * The provider's attach callback may already have populated the
++	 * (shared) OPP table, as the CPRh driver does; the required device
++	 * can't be set then. Such providers handle their consumers' OPPs.
++	 */
++	if (dev_pm_opp_get_opp_count(dev) > 0 || dev_pm_opp_get_opp_count(base_dev) > 0) {
++		dev_dbg(dev, "OPP table already populated, no required device\n");
++		return 0;
++	}
++
+ 	ret = dev_pm_opp_set_config(base_dev, &config);
+ 	if (ret < 0)
+ 		return ret;
+-- 
+2.56.1
+

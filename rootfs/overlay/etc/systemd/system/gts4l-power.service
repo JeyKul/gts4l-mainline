@@ -1,0 +1,9 @@
+[Unit]
+Description=Power profiles: clock caps and board temperature limit
+
+[Service]
+ExecStart=/usr/local/sbin/gts4l-power
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

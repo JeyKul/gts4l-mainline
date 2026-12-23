@@ -1,5 +1,3 @@
-qcom_hwspinlock
-qcom_smem
 qcom-apcs-ipc-mailbox
 rpm-proc
 qcom_glink_rpm
@@ -11,6 +9,7 @@ qcom_smd-regulator
 gcc-msm8998
 pinctrl-msm8998
 mmcc-msm8998
+arm_smmu
 spmi-pmic-arb
 qcom-spmi-pmic
 pinctrl-spmi-gpio
