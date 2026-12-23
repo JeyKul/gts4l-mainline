@@ -1,0 +1,8 @@
+#!/bin/sh
+# Give wlan0 the tablet's own MAC from Samsung's EFS (ath10k gets none and
+# randomizes it on every boot). debugfs only reads the image: EFS is never
+# mounted or written.
+mac=$(debugfs -R "cat /wifi/.mac.info" /dev/disk/by-partlabel/efs 2>/dev/null | tr -d '\r\n ')
+echo "$mac" | grep -qiE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$' || exit 0
+ip link set dev "$1" down 2>/dev/null
+ip link set dev "$1" address "$mac"
