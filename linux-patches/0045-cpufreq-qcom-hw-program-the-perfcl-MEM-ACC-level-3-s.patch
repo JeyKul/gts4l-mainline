@@ -1,0 +1,138 @@
+From e2d09d1eddf88323b94ffd4c234ae5334e205a51 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:54:39 +0100
+Subject: [PATCH 45/45] cpufreq: qcom-hw: program the perfcl MEM-ACC level-3
+ switch after OSM enable
+
+Galaxy Tab S4 (MSM8998, Samsung TZ): the gold cluster froze on every
+switch across 1190.4 MHz. Reading the sequencer through SCM shows why:
+TZ restores its own sequencer defaults when the OSM gets enabled, and for
+the performance cluster it ignores the first MEM-ACC pair (SEQ 55/56,
+writes succeed but read back 0). Only SEQ 57/58 switch, and the default
+11/12 selects the level-3 (>= 852 mV) memory setting at 1190.4 MHz and
+664 mV.
+
+After enabling, write the stock level-3 pair (corner before and first
+corner at or above the CPRh mem-acc threshold, 20/21) and its L-value
+(SEQ 32, 98). Tested with load/idle cycles at 1190, 1728, 1881, 2112 and
+2361.6 MHz and a 60 s all-core stress. Drop the 1132.8 MHz cap.
+
+seq_peek dumps all sequencer slots through TZ reads (bring-up).
+
+Thanks to walker83/ilertnost (Mi 6) for documenting the TZ slot mask.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/cpufreq/qcom-cpufreq-hw.c | 68 ++++++++++++++++++++++++++++---
+ 1 file changed, 63 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
+index a668b4254fcf..b6d44235e53d 100644
+--- a/drivers/cpufreq/qcom-cpufreq-hw.c
++++ b/drivers/cpufreq/qcom-cpufreq-hw.c
+@@ -379,11 +379,8 @@ static int qcom_cpufreq_update_opp(struct device *cpu_dev,
+  *
+  * Returns: Always zero
+  */
+-/*
+- * The big cluster dies entering mem-acc level 2 (1190.4 MHz, index 12): until that
+- * is understood, keep it at or below the bootloader clock (1132.8 MHz, index 11).
+- */
+-static int big_max_index = 11;
++/* Bring-up cap for the big cluster's LUT index (-1: none) */
++static int big_max_index = -1;
+ module_param(big_max_index, int, 0644);
+ 
+ /*
+@@ -392,6 +389,13 @@ module_param(big_max_index, int, 0644);
+  */
+ static u32 osm_seq_base[2];
+ 
++/*
++ * Level-3 MEM-ACC switch of each domain: first corner at or above the CPRh
++ * mem-acc threshold and its PLL L-value (stock threshold_vc[3], SEQ_REG(32)).
++ */
++static int osm_acc_l3_vc[2] = { -1, -1 };
++static u32 osm_acc_l3_lval[2];
++
+ static int seq_poke_set(const char *val, const struct kernel_param *kp)
+ {
+ 	unsigned int dom, reg, v;
+@@ -410,6 +414,32 @@ static const struct kernel_param_ops seq_poke_ops = {
+ 	.set = seq_poke_set,
+ };
+ module_param_cb(seq_poke, &seq_poke_ops, NULL, 0200);
++
++/* Bring-up: dump all sequencer slots of both domains through TZ reads */
++static int seq_peek_get(char *buf, const struct kernel_param *kp)
++{
++	int len = 0, dom, reg;
++	unsigned int v;
++
++	for (dom = 0; dom < 2; dom++) {
++		if (!osm_seq_base[dom])
++			continue;
++		len += sysfs_emit_at(buf, len, "d%d:", dom);
++		for (reg = 0; reg < 96; reg++) {
++			if (qcom_scm_io_readl(SEQUENCER_REG(osm_seq_base[dom], reg), &v))
++				len += sysfs_emit_at(buf, len, " %d=E", reg);
++			else if (v)
++				len += sysfs_emit_at(buf, len, " %d=%#x", reg, v);
++		}
++		len += sysfs_emit_at(buf, len, "\n");
++	}
++	return len;
++}
++
++static const struct kernel_param_ops seq_peek_ops = {
++	.get = seq_peek_get,
++};
++module_param_cb(seq_peek, &seq_peek_ops, NULL, 0400);
+ MODULE_PARM_DESC(big_max_index, "Bring-up: highest LUT index for the big cluster (-1: no cap)");
+ 
+ static unsigned int qcom_cpufreq_hw_cap(struct qcom_cpufreq_data *data, unsigned int index)
+@@ -1010,6 +1040,12 @@ static int qcom_cpufreq_hw_write_lut(struct device *cpu_dev,
+ 		if (ret)
+ 			return ret;
+ 
++		if (index < ARRAY_SIZE(osm_acc_l3_vc)) {
++			osm_acc_l3_vc[index] = acc_vc;
++			osm_acc_l3_lval[index] = FIELD_GET(LUT_L_VAL,
++						hw_tbl[acc_vc].freq_lut_val);
++		}
++
+ 		/*
+ 		 * At the price of very-slightly higher power consumption,
+ 		 * switch the ACC at one corner lower than what we've found,
+@@ -1653,6 +1689,28 @@ static int qcom_cpufreq_hw_osm_setup(struct device *cpu_dev,
+ 	OSM_STEP("OSM enabled");
+ 	udelay(OSM_BOOT_TIME_US);
+ 
++	/*
++	 * Samsung's TZ (gts4l) restores its own sequencer defaults when the
++	 * OSM gets enabled, and for the performance cluster it ignores the
++	 * first MEM-ACC pair (SEQ 55/56) altogether: only SEQ 57/58 switch,
++	 * and its default 11/12 selects the level-3 (>= 852 mV) memory
++	 * setting at 1190.4 MHz/664 mV, which freezes the cluster. Program the
++	 * stock level-3 pair and its L-value (SEQ 32) after enabling.
++	 */
++	if (index == 1 && osm_acc_l3_vc[1] > 0) {
++		u32 seq = osm_seq_base[1];
++
++		ret = qcom_scm_io_writel(SEQUENCER_REG(seq, 57), osm_acc_l3_vc[1] - 1);
++		if (!ret)
++			ret = qcom_scm_io_writel(SEQUENCER_REG(seq, 58), osm_acc_l3_vc[1]);
++		if (!ret)
++			ret = qcom_scm_io_writel(SEQUENCER_REG(seq, 32), osm_acc_l3_lval[1]);
++		if (ret)
++			return ret;
++		dev_info(cpu_dev, "perfcl MEM-ACC level 3 at VC %d/%d, L %u\n",
++			 osm_acc_l3_vc[1] - 1, osm_acc_l3_vc[1], osm_acc_l3_lval[1]);
++	}
++
+ 	return 0;
+ }
+ 
+-- 
+2.56.1
+

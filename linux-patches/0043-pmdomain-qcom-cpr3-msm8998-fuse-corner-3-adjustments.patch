@@ -1,7 +1,7 @@
 From 42dbc42dea3dcf2d8ac65d34b248cf4b727155a0 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 22:16:36 +0100
-Subject: [PATCH 43/44] pmdomain: qcom: cpr3: msm8998 fuse corner 3 adjustments
+Subject: [PATCH 43/45] pmdomain: qcom: cpr3: msm8998 fuse corner 3 adjustments
  as stock combo 19
 
 Stock picks the open/closed-loop fuse adjustments per fuse combo; the

@@ -1,7 +1,7 @@
 From 2770b73dbd044af0318a637fd858276fe4a7b049 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 19:38:18 +0100
-Subject: [PATCH 38/44] arm64: dts: qcom: gts4llte: add the speaker sound card
+Subject: [PATCH 38/45] arm64: dts: qcom: gts4llte: add the speaker sound card
 
 Four TFA9896 on blsp2_i2c5, TERT TDM settings and pins from the stock DT,
 MultiMedia1 -> TERTIARY_TDM_RX_0.

@@ -1,7 +1,7 @@
 From 5660239eeb86ce51a9e942a709e921eb308bccc0 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 21:13:10 +0100
-Subject: [PATCH 39/44] drm/msm: keep shared global-VM mappings on GEM handle
+Subject: [PATCH 39/45] drm/msm: keep shared global-VM mappings on GEM handle
  close
 
 msm_gem_close() tears down the object's VMA in the closing context's VM.
