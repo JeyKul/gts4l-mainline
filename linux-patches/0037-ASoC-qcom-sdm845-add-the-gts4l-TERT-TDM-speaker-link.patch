@@ -1,7 +1,7 @@
 From d1934efc907c2cbb8651462f6e43c7381bd91954 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 19:38:18 +0100
-Subject: [PATCH 37/42] ASoC: qcom: sdm845: add the gts4l TERT TDM speaker link
+Subject: [PATCH 37/43] ASoC: qcom: sdm845: add the gts4l TERT TDM speaker link
 
 Galaxy Tab S4 (MSM8998): four TFA9896 on TERTIARY_TDM_RX_0, 4 x 16 bit
 slots at 3.072 MHz, one amp per slot in DT order.

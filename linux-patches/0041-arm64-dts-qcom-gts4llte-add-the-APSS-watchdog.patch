@@ -1,7 +1,7 @@
 From a554e4649cf9fc41d64a0f058210636eb2f7e64f Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 21:48:29 +0100
-Subject: [PATCH 41/42] arm64: dts: qcom: gts4llte: add the APSS watchdog
+Subject: [PATCH 41/43] arm64: dts: qcom: gts4llte: add the APSS watchdog
 
 Stock qcom,wdt@17817000. With systemd's RuntimeWatchdogSec a frozen SoC
 resets itself (tested with a sysrq crash: back after ~40 s).

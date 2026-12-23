@@ -1,7 +1,7 @@
 From 045c70404e42ada3602ad8fe67ff21bfbca9e30e Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Tue, 22 Dec 2026 23:48:53 +0100
-Subject: [PATCH 09/42] gts4l: ana38401: MTP read and max-brightness gamma
+Subject: [PATCH 09/43] gts4l: ana38401: MTP read and max-brightness gamma
  (opt-in, colours still wrong)
 
 Reads the 33 MTP bytes the way Samsung's smart dimming does (B0 offset,

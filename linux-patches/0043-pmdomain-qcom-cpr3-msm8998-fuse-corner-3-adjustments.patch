@@ -1,0 +1,46 @@
+From 42dbc42dea3dcf2d8ac65d34b248cf4b727155a0 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:16:36 +0100
+Subject: [PATCH 43/43] pmdomain: qcom: cpr3: msm8998 fuse corner 3 adjustments
+ as stock combo 19
+
+Stock picks the open/closed-loop fuse adjustments per fuse combo; the
+Tab S4 (speed bin 2, CPR rev 3) is combo 19: top fuse corner +40/+40 mV
+(silver) and +82/+80 mV (gold), not 30/30 and 52/50. Big cluster now
+within +-4 mV of the stock kernel's corner table (TWRP debugfs) at every
+corner; it was up to 32 mV low above 2 GHz.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/pmdomain/qcom/cpr3.c | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/pmdomain/qcom/cpr3.c b/drivers/pmdomain/qcom/cpr3.c
+index 84b53018a9d0..e1be6759e268 100644
+--- a/drivers/pmdomain/qcom/cpr3.c
++++ b/drivers/pmdomain/qcom/cpr3.c
+@@ -1829,8 +1829,8 @@ static const struct cpr_thread_desc msm8998_thread_gold = {
+ 			.max_uV = 1136000,
+ 			.min_uV = 772000,
+ 			.range_uV = 40000,
+-			.volt_cloop_adjust = 50000,
+-			.volt_oloop_adjust = 52000,
++			.volt_cloop_adjust = 80000,	/* stock: fuse combo 19 (bin 2, CPR rev 3) */
++			.volt_oloop_adjust = 82000,
+ 			.max_volt_scale = 580,
+ 			.max_quot_scale = 1040,
+ 			.quot_offset = 0,
+@@ -1905,8 +1905,8 @@ static const struct cpr_thread_desc msm8998_thread_silver = {
+ 			.max_uV = 1056000,
+ 			.min_uV = 772000,
+ 			.range_uV = 40000,
+-			.volt_cloop_adjust = 30000,
+-			.volt_oloop_adjust = 30000,
++			.volt_cloop_adjust = 40000,	/* stock: fuse combo 19 (bin 2, CPR rev 3) */
++			.volt_oloop_adjust = 40000,
+ 			.max_volt_scale = 430,
+ 			.max_quot_scale = 800,
+ 			.quot_offset = 0,
+-- 
+2.56.1
+

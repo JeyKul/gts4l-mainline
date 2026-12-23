@@ -1,7 +1,7 @@
 From 40cf69d0b8c56358485db7698fce1e66cf10e994 Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Wed, 11 Jan 2023 16:13:28 +0100
-Subject: [PATCH 23/42] cpufreq: qcom-hw: Implement CPRh aware OSM programming
+Subject: [PATCH 23/43] cpufreq: qcom-hw: Implement CPRh aware OSM programming
 
 On new SoCs (SDM845 onwards) the Operating State Manager (OSM) is
 being programmed in the bootloader and write-protected by the

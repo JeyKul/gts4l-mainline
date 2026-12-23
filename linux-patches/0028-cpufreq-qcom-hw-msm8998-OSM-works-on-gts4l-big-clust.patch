@@ -1,7 +1,7 @@
 From ce217cddcfc5bd495d6ebd50aa4e148376d3ab95 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 01:14:33 +0100
-Subject: [PATCH 28/42] cpufreq: qcom-hw: msm8998 OSM works on gts4l (big
+Subject: [PATCH 28/43] cpufreq: qcom-hw: msm8998 OSM works on gts4l (big
  cluster capped)
 
 - Don't write SEQ_MEM_ACC_LVAL: Samsung's TZ owns it, stock never writes

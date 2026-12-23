@@ -1,7 +1,7 @@
 From 7a7f53c5605147b4835dfdc5e819e00dd6d0c281 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 22:13:06 +0100
-Subject: [PATCH 42/42] gts4l bring-up: CPRh/OSM test knobs (off by default)
+Subject: [PATCH 42/43] gts4l bring-up: CPRh/OSM test knobs (off by default)
 
 cpr3: floor_at_open_loop, big_margin_uV (big cluster corners >= 12).
 qcom-cpufreq-hw: seq_poke writes one OSM sequencer register through TZ.
