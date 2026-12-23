@@ -1,7 +1,7 @@
 From 195099b3bbeb2deb2804f86ee3090e4070930ace Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Mon, 28 Aug 2023 13:42:20 +0200
-Subject: [PATCH 19/30] soc: qcom: Add a driver for CPR3+
+Subject: [PATCH 19/32] soc: qcom: Add a driver for CPR3+
 
 Introduce a new driver (based on qcom-cpr for CPRv1 IP) for the newer
 Qualcomm Core Power Reduction hardware, known downstream as CPR[34h]

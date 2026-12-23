@@ -1,7 +1,7 @@
 From 2c69667c2efe638f2cb1b356fef6efb0e49bdb20 Mon Sep 17 00:00:00 2001
 From: Konrad Dybcio <konrad.dybcio@linaro.org>
 Date: Thu, 16 Feb 2023 12:32:50 +0100
-Subject: [PATCH 24/30] osm hardcode num freq dom
+Subject: [PATCH 24/32] osm hardcode num freq dom
 
 ---
  drivers/cpufreq/qcom-cpufreq-hw.c | 12 +++++++++---

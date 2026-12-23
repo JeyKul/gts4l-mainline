@@ -1,7 +1,7 @@
 From 15b145c8a5cf91c53a85c54095340c34f5ddcadd Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Tue, 22 Dec 2026 23:58:59 +0100
-Subject: [PATCH 10/30] gts4l: ana38401: calibrated gamma from MTP by default,
+Subject: [PATCH 10/32] gts4l: ana38401: calibrated gamma from MTP by default,
  live DCS debug param
 
 The 360 cd gamma from the panel's MTP (Samsung's gamma_cell_determine_max)
