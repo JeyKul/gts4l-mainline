@@ -1,7 +1,7 @@
 From a0dd13d7f0c2642d1efef88911c7f91d8ebddaf9 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 19:32:26 +0100
-Subject: [PATCH 34/45] soc: qcom: pd-mapper: add the ADSP domains on MSM8998
+Subject: [PATCH 34/46] soc: qcom: pd-mapper: add the ADSP domains on MSM8998
 
 The ADSP firmware (adspr.jsn, adspua.jsn) registers root_pd and audio_pd
 with instance 74. Without them APR waits forever for avs/audio.

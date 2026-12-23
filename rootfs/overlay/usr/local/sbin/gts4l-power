@@ -18,14 +18,17 @@ STATE = '/run/gts4l-power/profile'
 ZONES = ('mem-thermal', 'wlan-thermal', 'modem-thermal')
 GPU = glob.glob('/sys/class/devfreq/*.gpu')
 CPU = '/sys/devices/system/cpu/cpufreq/'
-CLUSTERS = ('policy0', 'policy4')   # little (up to 1.9 GHz) and big (kernel caps it at 1.13 GHz for now)
+CLUSTERS = ('policy0', 'policy4')   # little (up to 1.9 GHz) and big (up to 2.36 GHz)
+# Kernel cap of the big cluster's LUT index: boots at 21 (1881.6 MHz); the top
+# steps (to 29, 2361.6 MHz) only in 'performance' until they are proven at boot load
+BIG_INDEX = '/sys/module/qcom_cpufreq_hw/parameters/big_max_index'
 
 # cap: fixed upper clock per cluster (kHz) / GPU (Hz); skin: board temperature target in C
 PROFILES = {
-    'powersave':   dict(cap={'policy0': 1555200, 'policy4': 1132800, 'gpu': 414000000}, skin=43.0),
-    'balanced':    dict(cap={}, skin=47.0),
+    'powersave':   dict(cap={'policy0': 1555200, 'policy4': 1132800, 'gpu': 414000000}, skin=43.0, bigidx=21),
+    'balanced':    dict(cap={}, skin=47.0, bigidx=21),
     # Throttle as late as possible: only past 52 C on the board. The SoC limits stay.
-    'performance': dict(cap={}, skin=52.0),
+    'performance': dict(cap={}, skin=52.0, bigidx=29),
 }
 DEFAULT = 'balanced'
 MAX_LEVEL = 8          # each level takes one clock step off both clusters, every 2nd off the GPU
@@ -80,6 +83,8 @@ def profile():
 
 def apply(prof, level):
     cfg = PROFILES[prof]
+    if os.path.exists(BIG_INDEX):
+        wr(BIG_INDEX, cfg['bigidx'])
     for pol in CLUSTERS:
         if not os.path.isdir(CPU + pol):
             continue

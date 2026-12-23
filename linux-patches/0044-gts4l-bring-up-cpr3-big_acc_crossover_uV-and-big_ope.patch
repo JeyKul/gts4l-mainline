@@ -1,7 +1,7 @@
 From c4162ccf0d05857364d564f2b276576f313c9bec Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 22:26:18 +0100
-Subject: [PATCH 44/45] gts4l bring-up: cpr3 big_acc_crossover_uV and
+Subject: [PATCH 44/46] gts4l bring-up: cpr3 big_acc_crossover_uV and
  big_open_loop test knobs
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

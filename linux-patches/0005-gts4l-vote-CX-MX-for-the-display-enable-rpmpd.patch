@@ -1,7 +1,7 @@
 From c8d8644a7bc042a5835a516b1abf2864db6b4b87 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 23:44:13 +0100
-Subject: [PATCH 05/45] gts4l: vote CX/MX for the display, enable rpmpd
+Subject: [PATCH 05/46] gts4l: vote CX/MX for the display, enable rpmpd
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01SnjAfkZ8fmEWLXsj3ygNNV

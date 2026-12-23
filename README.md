@@ -17,7 +17,7 @@ Mainline Linux (v7.4-rc7) with Arch Linux ARM on the Samsung Galaxy Tab S4 LTE
 | S Pen | Wacom W9019 |
 | Battery | S2MU004 fuel gauge |
 | GPU | Adreno 540 (FD540, Mesa), zap shader, SMMU capped to 2 banks (bank 2 is TrustZone)|
-| CPU scaling | OSM + CPRh (SoMainline series, ported): little 300-1900 MHz, big 300-2361.6 MHz (perfcl MEM-ACC level-3 SEQ 57/58/32 rewritten after OSM enable; Samsung TZ resets them); power profiles (gts4l-power + tuned-ppd: KDE switch, clock caps, board temperature limit) |
+| CPU scaling | OSM + CPRh (SoMainline series, ported): little 300-1900 MHz, big 300-2361.6 MHz (boot cap 1881.6, 2361.6 in the performance profile; perfcl MEM-ACC level-3 SEQ 57/58/32 rewritten after OSM enable; Samsung TZ resets them); power profiles (gts4l-power + tuned-ppd: KDE switch, clock caps, board temperature limit) |
 | Wi-Fi | WCN3990 (ath10k_snoc): modem (Samsung firmware) + IPA + diag-router + rmtfs (read-only) + tqftpserv; scans |
 | Speakers | 4x TFA9896 (tfa989x, DSP off as stock) on TERT TDM, APR/q6 on the ADSP, UCM profile; no headset/mics yet |
 | Not yet | cameras, sensors; panel high brightness mode |

@@ -1,7 +1,7 @@
 From 09408d5a62e831ca90b81ec2f932c35c57ef13c0 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 23:23:54 +0100
-Subject: [PATCH 02/45] gts4l: touchscreen and pen
+Subject: [PATCH 02/46] gts4l: touchscreen and pen
 
 FTS1BA90A touch and W9019 pen, drivers from the Tab S7+ port; the pen
 driver takes its range and panel size from the device tree. USB MUIC
