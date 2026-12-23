@@ -1,0 +1,108 @@
+From 7a7f53c5605147b4835dfdc5e819e00dd6d0c281 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:13:06 +0100
+Subject: [PATCH 42/42] gts4l bring-up: CPRh/OSM test knobs (off by default)
+
+cpr3: floor_at_open_loop, big_margin_uV (big cluster corners >= 12).
+qcom-cpufreq-hw: seq_poke writes one OSM sequencer register through TZ.
+Used to chase the big-cluster freeze at the mem-acc level 1/2 crossing.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/cpufreq/qcom-cpufreq-hw.c | 27 +++++++++++++++++++++++++++
+ drivers/pmdomain/qcom/cpr3.c      | 20 +++++++++++++++++---
+ 2 files changed, 44 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/cpufreq/qcom-cpufreq-hw.c b/drivers/cpufreq/qcom-cpufreq-hw.c
+index 6712e784b6eb..a668b4254fcf 100644
+--- a/drivers/cpufreq/qcom-cpufreq-hw.c
++++ b/drivers/cpufreq/qcom-cpufreq-hw.c
+@@ -385,6 +385,31 @@ static int qcom_cpufreq_update_opp(struct device *cpu_dev,
+  */
+ static int big_max_index = 11;
+ module_param(big_max_index, int, 0644);
++
++/*
++ * Bring-up: write one OSM sequencer register at runtime through TZ (the
++ * same SCM write the probe uses), "domain reg value", e.g. "1 32 98".
++ */
++static u32 osm_seq_base[2];
++
++static int seq_poke_set(const char *val, const struct kernel_param *kp)
++{
++	unsigned int dom, reg, v;
++	int ret;
++
++	if (sscanf(val, "%u %u %u", &dom, &reg, &v) != 3 || dom > 1 ||
++	    reg > 127 || !osm_seq_base[dom])
++		return -EINVAL;
++
++	ret = qcom_scm_io_writel(SEQUENCER_REG(osm_seq_base[dom], reg), v);
++	pr_info("qcom-cpufreq-hw: seq_poke domain %u reg %u = %u: %d\n", dom, reg, v, ret);
++	return ret;
++}
++
++static const struct kernel_param_ops seq_poke_ops = {
++	.set = seq_poke_set,
++};
++module_param_cb(seq_poke, &seq_poke_ops, NULL, 0200);
+ MODULE_PARM_DESC(big_max_index, "Bring-up: highest LUT index for the big cluster (-1: no cap)");
+ 
+ static unsigned int qcom_cpufreq_hw_cap(struct qcom_cpufreq_data *data, unsigned int index)
+@@ -903,6 +928,8 @@ static int qcom_cpufreq_hw_write_lut(struct device *cpu_dev,
+ 		return -ENODEV;
+ 
+ 	seq_addr = osm_rsrc->start + sregs->reg_osm_sequencer;
++	if (index < ARRAY_SIZE(osm_seq_base))
++		osm_seq_base[index] = seq_addr;
+ 
+ 	OSM_STEP("gen params");
+ 	ret = qcom_cpufreq_gen_params(cpu_dev, ddata, &hw_tbl, &apm_vc,
+diff --git a/drivers/pmdomain/qcom/cpr3.c b/drivers/pmdomain/qcom/cpr3.c
+index de24973978b7..84b53018a9d0 100644
+--- a/drivers/pmdomain/qcom/cpr3.c
++++ b/drivers/pmdomain/qcom/cpr3.c
+@@ -343,6 +343,14 @@ static int cpr_get_corner_post_vadj(struct dev_pm_opp *opp, u32 tid,
+ 	return ret;
+ }
+ 
++static bool floor_at_open_loop;
++module_param(floor_at_open_loop, bool, 0444);
++MODULE_PARM_DESC(floor_at_open_loop, "Test: CPRh floor = open-loop voltage (no closed-loop step down)");
++
++static int big_margin_uV;
++module_param(big_margin_uV, int, 0444);
++MODULE_PARM_DESC(big_margin_uV, "Test: extra open-loop uV on big cluster corners >= 12 (max 100000)");
++
+ static void cpr_write(struct cpr_thread *thread, u32 offset, u32 value)
+ {
+ 	writel(value, thread->base + offset);
+@@ -1523,16 +1531,22 @@ static int cpr3_corner_init(struct cpr_thread *thread)
+ 
+ 	for (i = 0; i < total_corners; i++) {
+ 		int volt_oloop_steps, volt_floor_steps, delta_quot_steps;
+-		int ring_osc;
++		int ring_osc, margin;
+ 		u32 val;
+ 
+ 		fnum = cdata[i].fuse_corner;
+ 		fuse = &thread->fuse_corners[fnum];
+ 
+-		val = thread->corners[i].uV - desc->cpr_base_voltage;
++		margin = (thread->id == 1 && i >= 12) ? clamp(big_margin_uV, 0, 100000) : 0;
++
++		val = thread->corners[i].uV + margin - desc->cpr_base_voltage;
+ 		volt_oloop_steps = DIV_ROUND_UP(val, drv->vreg_step);
+ 
+-		val = thread->corners[i].min_uV - desc->cpr_base_voltage;
++		val = thread->corners[i].min_uV;
++		/* gts4l test: closed loop may not step below open loop */
++		if (floor_at_open_loop)
++			val = thread->corners[i].uV + margin;
++		val -= desc->cpr_base_voltage;
+ 		volt_floor_steps = DIV_ROUND_UP(val, drv->vreg_step);
+ 
+ 		/*
+-- 
+2.56.1
+

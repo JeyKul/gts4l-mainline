@@ -1,7 +1,7 @@
 From 56229f0a492b42939213023d57f548c507cd96df Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 12:25:05 +0100
-Subject: [PATCH 30/41] arm64: dts: qcom: gts4llte: clean up reserved-memory
+Subject: [PATCH 30/42] arm64: dts: qcom: gts4llte: clean up reserved-memory
  addresses
 
 Reserve 0x85f00000-0x85ffffff: it is part of Samsung's removed_regions
