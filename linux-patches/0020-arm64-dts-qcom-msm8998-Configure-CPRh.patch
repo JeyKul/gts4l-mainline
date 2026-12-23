@@ -1,7 +1,7 @@
 From 90762754a1ced71a78eeaa33db2fd1797517b064 Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Mon, 28 Aug 2023 13:42:21 +0200
-Subject: [PATCH 20/28] arm64: dts: qcom: msm8998: Configure CPRh
+Subject: [PATCH 20/29] arm64: dts: qcom: msm8998: Configure CPRh
 
 Now that the CPR v3/v4/Hardened is ready, enable it on MSM8998.
 

@@ -1,0 +1,110 @@
+From 7afabe3b5c6fab17bba0ce2b1810ccda32cc20ff Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 01:32:21 +0100
+Subject: [PATCH 29/29] gts4l: full frame rate on the command mode panel (32 ->
+ 63 fps)
+
+- drm/msm/dpu: without a CTL_START interrupt (DPU 3.x), signal commit done
+  at the read pointer IRQ after kickoff (transfer start) instead of at the
+  end of the transfer. The 13 ms transfer left userspace too little time
+  to commit before the next TE, so every frame took two TE periods.
+- ana38401: the panel's TE runs at 63.29 Hz; advertise that refresh (same
+  pixel clock, shorter porch) so compositors schedule against the real TE
+  instead of 60 Hz and stop missing it by a fraction of a millisecond.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01SnjAfjy1LCuEQuA83dqY9g
+---
+ .../drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c  | 33 +++++++++++++++++++
+ .../gpu/drm/panel/panel-samsung-ana38401.c    | 16 ++++++---
+ 2 files changed, 44 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
+index 45079ee59cf6..4fc6fe84c942 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_encoder_phys_cmd.c
+@@ -680,6 +680,30 @@ static int dpu_encoder_phys_cmd_wait_for_tx_complete(
+ 	return rc;
+ }
+ 
++/*
++ * Without a CTL_START interrupt (DPU 3.x), the read pointer IRQ after the
++ * kickoff marks the start of the transfer. The previous buffer is free from
++ * then on (the panel keeps the image in its own RAM), and the next kickoff
++ * still waits for this transfer to complete. Waiting for the end of the
++ * transfer instead hands the flip event to userspace so late that it misses
++ * the next TE, halving the frame rate.
++ */
++static int _dpu_encoder_phys_cmd_wait_for_rd_ptr(
++		struct dpu_encoder_phys *phys_enc)
++{
++	struct dpu_encoder_phys_cmd *cmd_enc = to_dpu_encoder_phys_cmd(phys_enc);
++
++	if (!phys_enc->irq[INTR_IDX_RDPTR] || !phys_enc->vblank_refcount)
++		return -ENODEV;
++
++	if (!wait_event_timeout(cmd_enc->pending_vblank_wq,
++				!atomic_read(&cmd_enc->pending_vblank_cnt),
++				msecs_to_jiffies(KICKOFF_TIMEOUT_MS)))
++		return -ETIMEDOUT;
++
++	return 0;
++}
++
+ static int dpu_encoder_phys_cmd_wait_for_commit_done(
+ 		struct dpu_encoder_phys *phys_enc)
+ {
+@@ -691,12 +715,21 @@ static int dpu_encoder_phys_cmd_wait_for_commit_done(
+ 	    !phys_enc->hw_ctl->ops.is_started(phys_enc->hw_ctl))
+ 		return _dpu_encoder_phys_cmd_wait_for_ctl_start(phys_enc);
+ 
++	if (!phys_enc->irq[INTR_IDX_CTL_START] &&
++	    !_dpu_encoder_phys_cmd_wait_for_rd_ptr(phys_enc))
++		return 0;
++
+ 	return dpu_encoder_phys_cmd_wait_for_tx_complete(phys_enc);
+ }
+ 
+ static void dpu_encoder_phys_cmd_handle_post_kickoff(
+ 		struct dpu_encoder_phys *phys_enc)
+ {
++	struct dpu_encoder_phys_cmd *cmd_enc = to_dpu_encoder_phys_cmd(phys_enc);
++
++	/* The transfer of this frame starts at the next read pointer IRQ */
++	atomic_set(&cmd_enc->pending_vblank_cnt, 1);
++
+ 	/**
+ 	 * re-enable external TE, either for the first time after enabling
+ 	 * or if disabled for Autorefresh
+diff --git a/drivers/gpu/drm/panel/panel-samsung-ana38401.c b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+index c3ed2ddfb51b..dac97c37ecaa 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-ana38401.c
++++ b/drivers/gpu/drm/panel/panel-samsung-ana38401.c
+@@ -399,13 +399,19 @@ static int ana38401_unprepare(struct drm_panel *panel)
+ 	return 0;
+ }
+ 
+-/* Full panel; each link carries half the columns */
++/*
++ * Full panel; each link carries half the columns. The panel's TE runs at
++ * 63.29 Hz from its own oscillator, not at the 60 Hz of Samsung's timings:
++ * keep their pixel clock (and so the DSI link rate) and shorten the
++ * horizontal porch so the mode's refresh matches TE. Compositors schedule by
++ * the mode's refresh; at 60 Hz they always just miss a TE and drop to half rate.
++ */
+ static const struct drm_display_mode ana38401_mode = {
+-	.clock = (2560 + 2 * (212 + 16 + 108)) * (1600 + 10 + 2 + 6) * 60 / 1000,
++	.clock = 313762,
+ 	.hdisplay = 2560,
+-	.hsync_start = 2560 + 2 * 212,
+-	.hsync_end = 2560 + 2 * (212 + 16),
+-	.htotal = 2560 + 2 * (212 + 16 + 108),
++	.hsync_start = 2560 + 2 * 128,
++	.hsync_end = 2560 + 2 * (128 + 16),
++	.htotal = 2560 + 2 * (128 + 16 + 108),
+ 	.vdisplay = 1600,
+ 	.vsync_start = 1600 + 10,
+ 	.vsync_end = 1600 + 10 + 2,
+-- 
+2.56.1
+

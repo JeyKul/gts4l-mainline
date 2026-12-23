@@ -1,7 +1,7 @@
 From 130be2314a7c3538c423c10b85e0ea16cc714172 Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Tue, 10 Jan 2023 19:00:19 +0100
-Subject: [PATCH 22/28] cpufreq: qcom-hw: Add kerneldoc to some functions
+Subject: [PATCH 22/29] cpufreq: qcom-hw: Add kerneldoc to some functions
 
 Some functions may not be very straightforward to understand:
 add kerneldoc to some ones in order to improve readability.
