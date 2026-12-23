@@ -1,7 +1,7 @@
 From 062ba121283f1259690b500006e0e6b713292b5e Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 00:05:29 +0100
-Subject: [PATCH 11/32] gts4l: display at boot: built-in msm, working
+Subject: [PATCH 11/33] gts4l: display at boot: built-in msm, working
  brightness, cmd mode race fix
 
 - ana38401: backlight uses Samsung's AID encoding (90 <hi> 00 <lo>) and

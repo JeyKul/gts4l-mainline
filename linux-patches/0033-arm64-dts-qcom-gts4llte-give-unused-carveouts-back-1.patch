@@ -1,0 +1,50 @@
+From 053605f9929561aebbca8ad893c33bd186741215 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 13:39:51 +0100
+Subject: [PATCH 33/33] arm64: dts: qcom: gts4llte: give unused carveouts back
+ (+119 MB)
+
+modem_shared (96 MB) is Samsung's memshare pool: the modem only gets
+its address from a memshare QMI service, which mainline doesn't have.
+sec_debug: 4 MB like the live stock map. Splash: the 16 MB S-Boot
+scans out, not 36 MB.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts | 11 ++++-------
+ 1 file changed, 4 insertions(+), 7 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index d502c35967c8..0e829ddf2e07 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -93,8 +93,9 @@ ramoops@84f00000 {
+ 			no-map;
+ 		};
+ 
++		/* Live stock map: sec_debug_low only (sec_log/sec_dbg inside) */
+ 		sec_debug@85000000 {
+-			reg = <0x0 0x85000000 0x0 0x800000>;
++			reg = <0x0 0x85000000 0x0 0x400000>;
+ 			no-map;
+ 		};
+ 
+@@ -166,13 +167,9 @@ zap_shader_region: gpu@95800000 {
+ 			no-map;
+ 		};
+ 
+-		modem_shared@96400000 {
+-			reg = <0x0 0x96400000 0x0 0x6000000>;
+-			no-map;
+-		};
+-
++		/* S-Boot scans out 2560x1600x4 here (stock reserves 36 MB) */
+ 		splash_region@9d400000 {
+-			reg = <0x0 0x9d400000 0x0 0x2400000>;
++			reg = <0x0 0x9d400000 0x0 0x1000000>;
+ 			no-map;
+ 		};
+ 
+-- 
+2.56.1
+
