@@ -1,0 +1,12 @@
+[Unit]
+Description=Stream kernel log to the host over usb0 (survives resets)
+DefaultDependencies=no
+After=systemd-networkd.service
+
+[Service]
+ExecStart=/usr/local/sbin/gts4l-kmsg-forward
+Restart=always
+Nice=-10
+
+[Install]
+WantedBy=sysinit.target

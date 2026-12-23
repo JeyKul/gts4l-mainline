@@ -1,0 +1,16 @@
+#!/usr/bin/python3
+# Stream /dev/kmsg live to the host (UDP 172.16.43.2:6666): RAM is wiped on
+# reset, so the last messages before a freeze/watchdog reset land there.
+import socket
+
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+with open('/dev/kmsg', 'rb', buffering=0) as k:
+    while True:
+        try:
+            line = k.read(8192)
+        except BrokenPipeError:     # ring buffer overrun: keep going
+            continue
+        try:
+            s.sendto(line, ('172.16.43.2', 6666))
+        except OSError:             # usb0 not up yet / host gone
+            pass
