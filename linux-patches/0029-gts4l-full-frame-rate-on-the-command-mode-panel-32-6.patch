@@ -1,7 +1,7 @@
 From 7afabe3b5c6fab17bba0ce2b1810ccda32cc20ff Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 01:32:21 +0100
-Subject: [PATCH 29/29] gts4l: full frame rate on the command mode panel (32 ->
+Subject: [PATCH 29/30] gts4l: full frame rate on the command mode panel (32 ->
  63 fps)
 
 - drm/msm/dpu: without a CTL_START interrupt (DPU 3.x), signal commit done

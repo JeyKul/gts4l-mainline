@@ -1,7 +1,7 @@
 From 85a1b973325631627935e5815624cffc7ea60740 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 00:55:52 +0100
-Subject: [PATCH 27/29] WIP: msm8998 cpufreq-hw/CPRh port fixes for 7.4 (OSM
+Subject: [PATCH 27/30] WIP: msm8998 cpufreq-hw/CPRh port fixes for 7.4 (OSM
  enable still freezes)
 
 - qcom-cpufreq-hw: devm_pm_domain_attach_list, OPP lookups through the

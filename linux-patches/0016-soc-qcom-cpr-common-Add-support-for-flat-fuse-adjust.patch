@@ -1,7 +1,7 @@
 From 430e6d06fdaca55728d9490ca2dd686b80046230 Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Mon, 28 Aug 2023 13:42:17 +0200
-Subject: [PATCH 16/29] soc: qcom: cpr-common: Add support for flat fuse
+Subject: [PATCH 16/30] soc: qcom: cpr-common: Add support for flat fuse
  adjustment
 
 CPR3 makes use of post-calculation flat value adjustments. Add the

@@ -1,0 +1,140 @@
+From 56229f0a492b42939213023d57f548c507cd96df Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 12:25:05 +0100
+Subject: [PATCH 30/30] arm64: dts: qcom: gts4llte: clean up reserved-memory
+ addresses
+
+Reserve 0x85f00000-0x85ffffff: it is part of Samsung's removed_regions
+(0x85800000-0x8a100000) but was left as System RAM. Re-create the PIL
+carveouts with unit addresses that match their reg, and point serial0
+at blsp2_uart1 (0xc1b0000) like stock.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../dts/qcom/msm8998-samsung-gts4llte.dts     | 77 ++++++++++++-------
+ 1 file changed, 48 insertions(+), 29 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index 1042d30f2e21..cf3f6dfcacef 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -16,6 +16,17 @@
+ #include "pm8005.dtsi"
+ #include "pm8998.dtsi"
+ 
++/* Samsung's carveouts differ from the reference layout */
++/delete-node/ &spss_mem;
++/delete-node/ &ipa_fw_mem;
++/delete-node/ &ipa_gsi_mem;
++/delete-node/ &gpu_mem;
++/delete-node/ &adsp_mem;
++/delete-node/ &mpss_mem;
++/delete-node/ &venus_mem;
++/delete-node/ &slpi_mem;
++/delete-node/ &mba_mem;
++
+ / {
+ 	model = "Samsung Galaxy Tab S4 LTE";
+ 	compatible = "samsung,gts4llte", "qcom,msm8998";
+@@ -25,7 +36,7 @@ / {
+ 	qcom,board-id = <8 6>;
+ 
+ 	aliases {
+-		serial0 = &blsp1_uart3;
++		serial0 = &blsp2_uart1;
+ 	};
+ 
+ 	chosen {
+@@ -57,7 +68,7 @@ framebuffer@9d400000 {
+ 		};
+ 	};
+ 
+-	/* S-Boot's RAM partitions; uniLoader passes this DTB unchanged */
++	/* S-Boot's RAM partitions; uniLoader only adds the initrd to /chosen */
+ 	memory@80000000 {
+ 		device_type = "memory";
+ 		reg = <0x0 0x80000000 0x0 0x80000000>,
+@@ -86,12 +97,46 @@ sec_debug@85000000 {
+ 			no-map;
+ 		};
+ 
+-		/* Rest of Samsung's removed_regions (0x85800000-0x8a100000) */
++		/*
++		 * Samsung's removed_regions is 0x85800000-0x8a100000; the SoC
++		 * dtsi covers it except for these two gaps.
++		 */
++		removed@85f00000 {
++			reg = <0x0 0x85f00000 0x0 0x100000>;
++			no-map;
++		};
++
+ 		removed@89100000 {
+ 			reg = <0x0 0x89100000 0x0 0x1000000>;
+ 			no-map;
+ 		};
+ 
++		/* Samsung PIL carveouts (stock pil_*_region, modem_region) */
++		adsp_mem: memory@8a500000 {
++			reg = <0x0 0x8a500000 0x0 0x2700000>;
++			no-map;
++		};
++
++		mpss_mem: memory@8cc00000 {
++			reg = <0x0 0x8cc00000 0x0 0x7800000>;
++			no-map;
++		};
++
++		venus_mem: memory@94400000 {
++			reg = <0x0 0x94400000 0x0 0x500000>;
++			no-map;
++		};
++
++		slpi_mem: memory@94900000 {
++			reg = <0x0 0x94900000 0x0 0xc00000>;
++			no-map;
++		};
++
++		mba_mem: memory@95500000 {
++			reg = <0x0 0x95500000 0x0 0x200000>;
++			no-map;
++		};
++
+ 		/* Free in Samsung's map; the zap shader is relocatable */
+ 		zap_shader_region: gpu@95800000 {
+ 			reg = <0x0 0x95800000 0x0 0x100000>;
+@@ -211,32 +256,6 @@ vph_pwr: vph-pwr-regulator {
+ 	};
+ };
+ 
+-/* Samsung's carveouts differ from the reference layout */
+-/delete-node/ &spss_mem;
+-/delete-node/ &ipa_fw_mem;
+-/delete-node/ &ipa_gsi_mem;
+-/delete-node/ &gpu_mem;
+-
+-&adsp_mem {
+-	reg = <0x0 0x8a500000 0x0 0x2700000>;
+-};
+-
+-&mpss_mem {
+-	reg = <0x0 0x8cc00000 0x0 0x7800000>;
+-};
+-
+-&venus_mem {
+-	reg = <0x0 0x94400000 0x0 0x500000>;
+-};
+-
+-&slpi_mem {
+-	reg = <0x0 0x94900000 0x0 0xc00000>;
+-};
+-
+-&mba_mem {
+-	reg = <0x0 0x95500000 0x0 0x200000>;
+-};
+-
+ &adreno_smmu {
+ 	/* Context bank 2 is the TrustZone-owned secure GPU bank */
+ 	qcom,num-context-banks = <2>;
+-- 
+2.56.1
+

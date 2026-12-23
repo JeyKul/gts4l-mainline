@@ -42,6 +42,7 @@ depmod -b "$P/initramfs" $REL
 cp "$P/repo/mods.txt" "$P/initramfs/mods.txt"
 $K Image
 B=$P/out/build/arch/arm64/boot
+: > "$P/uniloader/blob/ramdisk"  # initramfs is built in: no initrd
 cp $B/Image "$P/uniloader/blob/Image"; cp $B/dts/qcom/msm8998-samsung-gts4llte.dtb "$P/uniloader/blob/dtb"
 make -s -C "$P/uniloader" ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) 2>&1 | grep -v RWX || true
 cat "$P/uniloader/uniLoader.gz" $B/dts/qcom/msm8998-samsung-gts4llte.dtb > "$P/out/ul-kernel"
