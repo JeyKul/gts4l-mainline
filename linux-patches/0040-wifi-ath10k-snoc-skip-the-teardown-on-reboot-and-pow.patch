@@ -1,0 +1,41 @@
+From 9174687ff14d121f318576d29dccc2b187a463e8 Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:40:04 +0100
+Subject: [PATCH 40/40] wifi: ath10k: snoc: skip the teardown on reboot and
+ power off
+
+The shutdown hook disconnects and tears the WCN3990 down. On gts4l
+(Samsung modem firmware) the disconnect crashes the modem's WLAN PD and
+every following WMI command times out, so shutdown hangs for a long time
+or oopses in mac80211. Only a kexec'd kernel needs the chip quiet, and
+this device never kexecs; skip it on restart, power off and halt.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/net/wireless/ath/ath10k/snoc.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/drivers/net/wireless/ath/ath10k/snoc.c b/drivers/net/wireless/ath/ath10k/snoc.c
+index 356d9c61d5a7..f2e9bb482d5c 100644
+--- a/drivers/net/wireless/ath/ath10k/snoc.c
++++ b/drivers/net/wireless/ath/ath10k/snoc.c
+@@ -1928,6 +1928,16 @@ static void ath10k_snoc_shutdown(struct platform_device *pdev)
+ {
+ 	struct ath10k *ar = platform_get_drvdata(pdev);
+ 
++	/*
++	 * Only a kexec'd kernel would find the WCN3990 as we leave it, and
++	 * gts4l never kexecs. On reboot and power off the teardown only costs
++	 * time: its disconnect crashes the modem's WLAN PD (Samsung firmware)
++	 * and every following WMI command times out.
++	 */
++	if (system_state == SYSTEM_RESTART || system_state == SYSTEM_POWER_OFF ||
++	    system_state == SYSTEM_HALT)
++		return;
++
+ 	ath10k_dbg(ar, ATH10K_DBG_SNOC, "snoc shutdown\n");
+ 	ath10k_snoc_free_resources(ar);
+ }
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
 From e6417c68ece606b18f77106b6107e560f6367869 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 13:07:07 +0100
-Subject: [PATCH 31/39] arm64: dts: qcom: gts4llte: modem, ADSP, wifi (modem
+Subject: [PATCH 31/40] arm64: dts: qcom: gts4llte: modem, ADSP, wifi (modem
  crashes after 16 s)
 
 Samsung firmware from the modem partition, rmtfs moved to free RAM

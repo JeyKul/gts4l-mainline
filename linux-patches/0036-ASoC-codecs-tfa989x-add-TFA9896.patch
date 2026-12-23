@@ -1,7 +1,7 @@
 From d1dac3485f6ec348730c7e90eeab7822e358d65a Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 19:38:18 +0100
-Subject: [PATCH 36/39] ASoC: codecs: tfa989x: add TFA9896
+Subject: [PATCH 36/40] ASoC: codecs: tfa989x: add TFA9896
 
 N1B init from the NXP tfa98xx driver (tfa9896_specific) plus the
 bitfields of the Samsung gts4l container, whose only profile runs the

@@ -1,7 +1,7 @@
 From 3ec89889675d197e402bd9e523e19928eeb324f8 Mon Sep 17 00:00:00 2001
 From: AngeloGioacchino Del Regno <angelogioacchino.delregno@somainline.org>
 Date: Mon, 28 Aug 2023 13:42:15 +0200
-Subject: [PATCH 14/39] dt-bindings: soc: qcom: cpr3: Add bindings for CPR3+
+Subject: [PATCH 14/40] dt-bindings: soc: qcom: cpr3: Add bindings for CPR3+
  driver
 
 Add the bindings for the Qualcomm CPR3+ hardware.

@@ -1,7 +1,7 @@
-From 60d04152471f6f7e16e8b8e88399b3aeb1321b90 Mon Sep 17 00:00:00 2001
+From 5660239eeb86ce51a9e942a709e921eb308bccc0 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 21:13:10 +0100
-Subject: [PATCH 39/39] drm/msm: keep shared global-VM mappings on GEM handle
+Subject: [PATCH 39/40] drm/msm: keep shared global-VM mappings on GEM handle
  close
 
 msm_gem_close() tears down the object's VMA in the closing context's VM.
@@ -18,14 +18,14 @@ the object is freed.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- drivers/gpu/drm/msm/msm_gem.c | 10 ++++++++++
- 1 file changed, 10 insertions(+)
+ drivers/gpu/drm/msm/msm_gem.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
 
 diff --git a/drivers/gpu/drm/msm/msm_gem.c b/drivers/gpu/drm/msm/msm_gem.c
-index 130ae27ee00b..d4db0468ce00 100644
+index 130ae27ee00b..be14fc950907 100644
 --- a/drivers/gpu/drm/msm/msm_gem.c
 +++ b/drivers/gpu/drm/msm/msm_gem.c
-@@ -76,6 +76,16 @@ static void msm_gem_close(struct drm_gem_object *obj, struct drm_file *file)
+@@ -76,6 +76,18 @@ static void msm_gem_close(struct drm_gem_object *obj, struct drm_file *file)
  	if (msm_context_is_vmbind(ctx))
  		return;
  
@@ -33,10 +33,12 @@ index 130ae27ee00b..d4db0468ce00 100644
 +	 * GPUs without per-process pagetables (a5xx and older) hand every
 +	 * context the global VM.  Other contexts may still use this object
 +	 * at the same iova (a compositor sampling a client's buffer after
-+	 * the client closed its handle), so keep the mapping until the
-+	 * object is freed.
++	 * the client closed its handle), so keep the mapping while another
++	 * handle exists (this one is still counted here); the last close
++	 * tears it down, or the vma reference would keep the object alive.
 +	 */
-+	if (ctx->vm == ((struct msm_drm_private *)obj->dev->dev_private)->gpu->vm)
++	if (ctx->vm == ((struct msm_drm_private *)obj->dev->dev_private)->gpu->vm &&
++	    obj->handle_count > 1)
 +		return;
 +
  	/*
