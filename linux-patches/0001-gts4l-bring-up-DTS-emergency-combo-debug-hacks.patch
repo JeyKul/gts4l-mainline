@@ -1,7 +1,7 @@
 From 50fe06824c7363e5cc136fa573ed4e36131364c0 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 22:53:37 +0100
-Subject: [PATCH 01/43] gts4l: bring-up DTS, emergency combo, debug hacks
+Subject: [PATCH 01/44] gts4l: bring-up DTS, emergency combo, debug hacks
 
 Galaxy Tab S4 LTE board DTS (UFS, USB peripheral, keys, reserved memory),
 emergency reboot combo, QMP USBC orientation parameter and an efifb

@@ -1,0 +1,64 @@
+From c4162ccf0d05857364d564f2b276576f313c9bec Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 22:26:18 +0100
+Subject: [PATCH 44/44] gts4l bring-up: cpr3 big_acc_crossover_uV and
+ big_open_loop test knobs
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/pmdomain/qcom/cpr3.c | 24 ++++++++++++++++++++----
+ 1 file changed, 20 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/pmdomain/qcom/cpr3.c b/drivers/pmdomain/qcom/cpr3.c
+index e1be6759e268..7ae1eab1e562 100644
+--- a/drivers/pmdomain/qcom/cpr3.c
++++ b/drivers/pmdomain/qcom/cpr3.c
+@@ -347,6 +347,14 @@ static bool floor_at_open_loop;
+ module_param(floor_at_open_loop, bool, 0444);
+ MODULE_PARM_DESC(floor_at_open_loop, "Test: CPRh floor = open-loop voltage (no closed-loop step down)");
+ 
++static bool big_open_loop;
++module_param(big_open_loop, bool, 0444);
++MODULE_PARM_DESC(big_open_loop, "Test: no CPRh closed loop on the big cluster");
++
++static int big_acc_crossover_uV;
++module_param(big_acc_crossover_uV, int, 0444);
++MODULE_PARM_DESC(big_acc_crossover_uV, "Test: big cluster mem-acc crossover corner voltage (600000-900000)");
++
+ static int big_margin_uV;
+ module_param(big_margin_uV, int, 0444);
+ MODULE_PARM_DESC(big_margin_uV, "Test: extra open-loop uV on big cluster corners >= 12 (max 100000)");
+@@ -1461,10 +1469,17 @@ static int cpr3_corner_init(struct cpr_thread *thread)
+ 	}
+ 
+ 	if (desc->mem_acc_threshold && extra_corners) {
++		int acc_uV = desc->mem_acc_threshold;
++
++		/* gts4l test: big cluster crossover below the APM threshold */
++		if (thread->id == 1 && big_acc_crossover_uV >= 600000 &&
++		    big_acc_crossover_uV <= 900000)
++			acc_uV = big_acc_crossover_uV;
++
+ 		/* Program the Memory Accelerator threshold corner to CPRh */
+-		thread->corners[total_corners].uV = desc->mem_acc_threshold;
+-		thread->corners[total_corners].min_uV = desc->mem_acc_threshold;
+-		thread->corners[total_corners].max_uV = desc->mem_acc_threshold;
++		thread->corners[total_corners].uV = acc_uV;
++		thread->corners[total_corners].min_uV = acc_uV;
++		thread->corners[total_corners].max_uV = acc_uV;
+ 		thread->corners[total_corners].is_open_loop = true;
+ 
+ 		/*
+@@ -1588,7 +1603,8 @@ static int cpr3_corner_init(struct cpr_thread *thread)
+ 		val |= FIELD_PREP(CPRH_CORNER_RO_SEL_MASK, ring_osc);
+ 
+ 		/* Open loop corner is usually APM/ACC crossover */
+-		if (thread->corners[i].is_open_loop) {
++		if (thread->corners[i].is_open_loop ||
++		    (big_open_loop && thread->id == 1)) {
+ 			dev_dbg(drv->dev, "Disabling Closed-Loop on corner %d\n", i);
+ 			val |= CPRH_CORNER_CPR_CL_DISABLE;
+ 		}
+-- 
+2.56.1
+

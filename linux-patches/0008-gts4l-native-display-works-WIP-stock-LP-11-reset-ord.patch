@@ -1,7 +1,7 @@
 From 9242374c9196e9beb87170947af42819ea72390f Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Tue, 22 Dec 2026 23:42:25 +0100
-Subject: [PATCH 08/43] gts4l: native display works (WIP): stock LP-11 reset
+Subject: [PATCH 08/44] gts4l: native display works (WIP): stock LP-11 reset
  order, TE source, byte intf dividers
 
 - panel: recreate Samsung's samsung,dsi-lp11-init + tcon-clk-on-support
