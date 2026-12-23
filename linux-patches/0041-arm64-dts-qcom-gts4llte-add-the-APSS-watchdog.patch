@@ -1,0 +1,35 @@
+From a554e4649cf9fc41d64a0f058210636eb2f7e64f Mon Sep 17 00:00:00 2001
+From: JeyKul <77121325+JeyKul@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:48:29 +0100
+Subject: [PATCH 41/41] arm64: dts: qcom: gts4llte: add the APSS watchdog
+
+Stock qcom,wdt@17817000. With systemd's RuntimeWatchdogSec a frozen SoC
+resets itself (tested with a sysrq crash: back after ~40 s).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+index c463cfedf97f..ac8cb1d1969a 100644
+--- a/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
++++ b/arch/arm64/boot/dts/qcom/msm8998-samsung-gts4llte.dts
+@@ -361,6 +361,14 @@ &lpass_q6_smmu {
+ };
+ 
+ &soc {
++	/* Stock qcom,wdt@17817000 (bark SPI 3); same block as sdm845 */
++	watchdog@17817000 {
++		compatible = "qcom,apss-wdt-msm8998", "qcom,kpss-wdt";
++		reg = <0x17817000 0x1000>;
++		clocks = <&sleep_clk>;
++		interrupts = <GIC_SPI 3 IRQ_TYPE_EDGE_RISING>;
++	};
++
+ 	sound {
+ 		compatible = "samsung,gts4l-sndcard";
+ 		model = "Samsung Galaxy Tab S4";
+-- 
+2.56.1
+

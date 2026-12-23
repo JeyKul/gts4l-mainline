@@ -27,3 +27,4 @@ phy-qcom-qusb2
 phy-qcom-qmp-usbc
 dwc3-qcom-legacy
 dwc3
+qcom_wdt
