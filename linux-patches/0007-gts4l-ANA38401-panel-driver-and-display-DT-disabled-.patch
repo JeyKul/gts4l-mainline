@@ -1,7 +1,7 @@
 From 1565a21e7b4378a41ff4f8ecb1bd97a23df38297 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 01:02:30 +0100
-Subject: [PATCH 07/38] gts4l: ANA38401 panel driver and display DT (disabled,
+Subject: [PATCH 07/39] gts4l: ANA38401 panel driver and display DT (disabled,
  WIP)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

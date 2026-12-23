@@ -1,7 +1,7 @@
 From c5da000e82893ee983462dc2b25a4afaeaefd676 Mon Sep 17 00:00:00 2001
 From: JeyKul <77121325+JeyKul@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 19:32:26 +0100
-Subject: [PATCH 35/38] arm64: dts: qcom: gts4llte: add APR audio services and
+Subject: [PATCH 35/39] arm64: dts: qcom: gts4llte: add APR audio services and
  the amp I2C bus
 
 APR on the ADSP glink edge as on sdm845, audio buffers on LPASS SMMU
