@@ -43,6 +43,9 @@ cp "$P/repo/mods.txt" "$P/initramfs/mods.txt"
 $K Image
 B=$P/out/build/arch/arm64/boot
 : > "$P/uniloader/blob/ramdisk"  # initramfs is built in: no initrd
+# Boot logo (repo/tools/mklogo.py out/logo picture.png for your own); .incbin has no dependency tracking
+[ -f "$P/uniloader/blob/logo" ] || python3 -I "$P/repo/tools/mklogo.py" "$P/uniloader/blob/logo"
+rm -f "$P/uniloader/lib/simplefb/logo.o"
 cp $B/Image "$P/uniloader/blob/Image"; cp $B/dts/qcom/msm8998-samsung-gts4llte.dtb "$P/uniloader/blob/dtb"
 make -s -C "$P/uniloader" ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) 2>&1 | grep -v RWX || true
 cat "$P/uniloader/uniLoader.gz" $B/dts/qcom/msm8998-samsung-gts4llte.dtb > "$P/out/ul-kernel"
