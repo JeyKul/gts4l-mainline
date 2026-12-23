@@ -1,0 +1,5 @@
+[D-BUS Service]
+# Phosh activates the OSK on this name; Arch's squeekboard ships only the systemd unit
+Name=sm.puri.OSK0
+Exec=/bin/false
+SystemdService=mobi.phosh.OSK.service
